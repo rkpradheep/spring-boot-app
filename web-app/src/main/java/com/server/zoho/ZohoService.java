@@ -167,16 +167,19 @@ public class ZohoService
 		if(!isPatchBuild && !StringUtils.equals(buildStage, "pre"))
 		{
 
-			if(StringUtils.equals("tpap_server", productName) && !StringUtils.equals(region, "IN"))
+			if(StringUtils.equals("tpap_server", productName))
 			{
-				JSONObject parallelProduct = new JSONObject();
-				parallelProduct.put("product", "ZPAYTPAP_MIGRATION");
-				parallelProduct.put("build_stage", buildStage);
-				parallelProduct.put("service_name", "ZPayTPAP");
+				if(!StringUtils.equals(region, "IN"))
+				{
+					JSONObject parallelProduct = new JSONObject();
+					parallelProduct.put("product", "ZPAYTPAP_MIGRATION");
+					parallelProduct.put("build_stage", buildStage);
+					parallelProduct.put("service_name", "ZPayTPAP");
 
-				sdBuildUpdatePayload.put("parallel_products", new JSONArray().put(parallelProduct));
+					sdBuildUpdatePayload.put("parallel_products", new JSONArray().put(parallelProduct));
 
-				buildOptions.put("skip_continue_for_parallel_products", true);
+					buildOptions.put("skip_continue_for_parallel_products", true);
+				}
 			}
 			else if(StringUtils.equals("payout_server", productName))
 			{
@@ -1215,7 +1218,7 @@ public class ZohoService
 		try
 		{
 			String sdBuildUpdateUrl = AppProperties.getProperty("zoho.sd.build.update.api.url");
-			sdBuildUpdateUrl = StringUtils.equals("tpap_server", product) ? AppProperties.getProperty("zoho.zpaytpap.sd.build.update.api.url") : sdBuildUpdateUrl;
+			sdBuildUpdateUrl = StringUtils.contains(product, "tpap_server") ? AppProperties.getProperty("zoho.zpaytpap.sd.build.update.api.url") : sdBuildUpdateUrl;
 
 			String sdBuildOptionUrl = sdBuildUpdateUrl.replace("/action/build_update", "/buildoptions");
 
@@ -1487,6 +1490,7 @@ public class ZohoService
 	{
 		String sdBuildStatusFetchUrl = AppProperties.getProperty("zoho.sd.build.status.api.url");
 		sdBuildStatusFetchUrl = StringUtils.equals(serverRepoName, "tpap_server") ? AppProperties.getProperty("zoho.zpaytpap.sd.build.status.api.url") : sdBuildStatusFetchUrl;
+		sdBuildStatusFetchUrl = StringUtils.equals(serverRepoName, "tpap_server_sandbox") ? AppProperties.getProperty("zoho.zpaytpap.sandbox.sd.build.status.api.url") : sdBuildStatusFetchUrl;
 
 		sdBuildStatusFetchUrl = sdBuildStatusFetchUrl.replace("{BUILD_ID}", buildID);
 
@@ -1528,7 +1532,8 @@ public class ZohoService
 	public static JSONObject markScheduledBuildAsReady(String serverRepoName, String buildID) throws Exception
 	{
 		String sdScheduleUrl = AppProperties.getProperty("zoho.sd.build.scheduler.api.url");
-		sdScheduleUrl = StringUtils.equals(serverRepoName, "tpap_server") ? AppProperties.getProperty("zoho.zpaytpap.sd.build.scheduler.api.url") : sdScheduleUrl;
+		sdScheduleUrl = StringUtils.contains(serverRepoName, "tpap_server") ? AppProperties.getProperty("zoho.zpaytpap.sd.build.scheduler.api.url") : sdScheduleUrl;
+		sdScheduleUrl = StringUtils.equals(serverRepoName, "tpap_server_sandbox") ? sdScheduleUrl.replace("ZPayTPAP", "ZPaySandbox") : sdScheduleUrl;
 
 		JSONObject payload = new JSONObject();
 		JSONArray buildIDsObject = new JSONArray();

@@ -84,7 +84,7 @@ public class IntegService
 
 	public static String getTodayBuildOwnerEmail(String serverRepoName)
 	{
-		if(StringUtils.equals(serverRepoName, "tpap_server"))
+		if(StringUtils.contains(serverRepoName, "tpap_server"))
 		{
 			return null;
 		}

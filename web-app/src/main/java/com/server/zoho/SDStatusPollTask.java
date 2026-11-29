@@ -82,7 +82,7 @@ public class SDStatusPollTask implements Task
 		String url = response.getString("url");
 		String region = response.getString("region");
 		String regionName = region.equals("CT") ? "LOCAL" : "CSEZ";
-		regionName = region.equals("IN") ? response.getString("build_stage").equals("production") ? "PRODUCTION" : "PRE" : regionName;
+		regionName = region.equals("IN") || region.equals("INZPAY") ? response.getString("build_stage").equals("production") ? "PRODUCTION" : "PRE" : regionName;
 		String buildUrlMessage = "\n\nBuild URL : " + url;
 		boolean isSuccess = false;
 		String mentionAllMessage = "\n\nPlease start the testing {@participants}";
@@ -145,7 +145,7 @@ public class SDStatusPollTask implements Task
 			return;
 		}
 
-		if(StringUtils.equals(serverRepoName, "tpap_server"))
+		if(StringUtils.contains(serverRepoName, "tpap_server") && regionName.equals("PRODUCTION"))
 		{
 			return;
 		}
@@ -177,7 +177,7 @@ public class SDStatusPollTask implements Task
 							.put("data", new JSONObject().put("name", "initiatemetamigration")))
 						.put("arguments", new JSONObject()
 							.put("key", "initiateamigration")
-							.put("value", jsonObject.getString("monitor_id"))
+							.put("value", jsonObject.getString("monitor_id") + "|" + serverRepoName)
 							.put("type", "+")
 						));
 
@@ -201,6 +201,24 @@ public class SDStatusPollTask implements Task
 							.put("value", jsonObject.optString("monitor_id")))
 						.put("type", "+")
 					);
+
+				String buildMovementMessageSandbox = "[Move To Sandbox]($1)";
+
+				JSONObject referenceSandbox = new JSONObject()
+					.put("type", "button")
+					.put("object", new JSONObject()
+						.put("label", "Move To Sandbox")
+						.put("action", new JSONObject()
+							.put("type", "invoke.function")
+							.put("data", new JSONObject().put("name", "zpaytpapsandboxuploadtoproduction")))
+						.put("arguments", new JSONObject()
+							.put("key", "movetopre")
+							.put("value", jsonObject.optString("monitor_id")))
+						.put("type", "+")
+					);
+
+				JSONObject referencesSandbox = new JSONObject().put("1", referenceSandbox);
+				ZohoService.createOrSendMessageToThread(CommonService.getDefaultChannelUrl(), messageID, null, null, "MASTER BUILD", buildMovementMessageSandbox, referencesSandbox);
 			}
 			else
 			{
@@ -226,6 +244,7 @@ public class SDStatusPollTask implements Task
 			Optional<WorkflowInstance> instanceOpt = workflowEngine.getInstance(jsonObject.getString("monitor_id"));
 			instanceOpt.get().setStatus(WorkflowStatus.COMPLETED);
 			workflowService.saveInstance(instanceOpt.get());
+
 
 			buildMovementMessage = "[Move To Production]($1)";
 

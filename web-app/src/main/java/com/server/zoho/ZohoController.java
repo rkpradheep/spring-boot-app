@@ -171,7 +171,7 @@ public class ZohoController
 	}
 
 	@PostMapping("/zoho/migration/initiate")
-	public ResponseEntity<Map<String, Object>> initiateMetaMigration(@RequestParam(name = "workflow_id") String workflowId)
+	public ResponseEntity<Map<String, Object>> initiateMetaMigration(@RequestParam(name = "product_name") String serverRepoName, @RequestParam(name = "workflow_id") String workflowId)
 		throws Exception
 	{
 		Optional<WorkflowInstance> instanceOpt = workflowEngine.getInstance(workflowId);
@@ -196,7 +196,6 @@ public class ZohoController
 
 		Map<String, Object> context = (Map<String, Object>) instance.getContext();
 		String milestoneVersion = instance.getVariable("milestoneVersion");
-		String serverRepoName = (String) context.get("serverProductName");
 		Boolean isDestructiveChange = Boolean.TRUE.equals(context.get("isDestructiveChange"));
 		String migrationLabel = (String) context.get("migrationLabel");
 		String buildStage = (String) context.get("buildStage");
@@ -215,7 +214,7 @@ public class ZohoController
 		JSONArray notifyTo = new JSONArray().put("pradheep.rkd@zohocorp.com");
 
 		String sdBuildUpdateUrl = AppProperties.getProperty("zoho.sd.migration.api.url");
-		sdBuildUpdateUrl = StringUtils.equals("tpap_server", serverRepoName) ? AppProperties.getProperty("zoho.zpaytpap.sd.migration.api.url") : sdBuildUpdateUrl;
+		sdBuildUpdateUrl = StringUtils.contains(serverRepoName, "tpap_server") ? AppProperties.getProperty("zoho.zpaytpap.sd.migration.api.url") : sdBuildUpdateUrl;
 
 		String serviceName = "ZPayTPAP";
 		String productName =  buildStage.equals("CT") ? "ZPAYTPAP_MIGRATION" : "ZPAYTPAP";
@@ -230,7 +229,14 @@ public class ZohoController
 			productName = "PAYOUTMIGRATION_IN";
 		}
 
-		String dc = buildStage.equals("CT") ? "CT1" : buildStage.equals("SEZ") ? "CSEZ" : AppProperties.getProperty("zoho.in.dc.main");
+		if(StringUtils.equals("tpap_server_sandbox", serverRepoName))
+		{
+			serviceName = "ZPaySandbox";
+			productName = "ZPAYSANDBOX";
+			sdBuildUpdateUrl =  AppProperties.getProperty("zoho.zpaytpap.sd.migration.api.url").replace("ZPayTPAP", "ZPaySandbox").replace("ZPAYTPAP_MIGRATION", "ZPAYSANDBOX");
+		}
+
+		String dc = buildStage.equals("CT") ? "CT1" : buildStage.equals("SEZ") ? "CSEZ" : StringUtils.contains(serverRepoName, "tpap_server") ? AppProperties.getProperty("zoho.zpayin.dc.main") : AppProperties.getProperty("zoho.in.dc.main");
 
 		String buildUrl = ZohoService.getBuildURLForMilestone(serverRepoName, milestoneVersion);
 		JSONObject sdBuildUpdatePayload = new JSONObject()
@@ -786,7 +792,7 @@ public class ZohoController
 				WorkflowInstance workflowInstance = workflowInstanceOptional.get();
 				context = (Map<String, Object>) workflowInstance.getContext();
 
-				Optional<BuildProductEntity> buildProductEntityOptional = AppContextHolder.getBean(BuildProductService.class).getProductsForMonitor(Long.valueOf(monitorId)).stream().filter(buildProductEntity -> StringUtils.equals(buildProductEntity.getProductName(), productName)).findFirst();
+				Optional<BuildProductEntity> buildProductEntityOptional = AppContextHolder.getBean(BuildProductService.class).getProductsForMonitor(Long.valueOf(monitorId)).stream().filter(buildProductEntity -> StringUtils.contains(buildProductEntity.getProductName(), productName)).findFirst();
 				if(buildProductEntityOptional.isEmpty())
 				{
 					Map<String, Object> response = ApiResponseBuilder.error("No product found for the given monitor id and product name", HttpStatus.BAD_REQUEST.value());
@@ -827,7 +833,16 @@ public class ZohoController
 				initiatorDetails = " ( Initiated by " + ZohoService.getCurrentUserEmail() + " )";
 			}
 
-			String sdResponse = ZohoService.uploadBuild(productName, milestoneAndCommentPair.getLeft(), AppProperties.getProperty("zoho.in.dc.main"), "IN", stage, comment + initiatorDetails, false, null);
+			String sdResponse;
+			if(StringUtils.contains(productName, "tpap_server"))
+			{
+				sdResponse = ZohoService.uploadBuild(productName, milestoneAndCommentPair.getLeft(), AppProperties.getProperty("zoho.zpayin.dc.main"), "ZPAYIN", stage, comment + initiatorDetails, false, null);
+			}
+			else
+			{
+				sdResponse = ZohoService.uploadBuild(productName, milestoneAndCommentPair.getLeft(), AppProperties.getProperty("zoho.in.dc.main"), "IN", stage, comment + initiatorDetails, false, null);
+			}
+
 			JSONObject responseJSON = new JSONObject(sdResponse);
 			boolean isUploadSuccessful = responseJSON.optString("code", "").equals("SUCCESS");
 			String preBuildMessage = responseJSON.get("message").toString();
@@ -850,7 +865,7 @@ public class ZohoController
 					JSONObject data = new JSONObject()
 						.put("message_id", context.get("messageID"))
 						.put("gitlab_issue_id", context.get("gitlabIssueID"))
-						.put("server_repo_name", context.get("serverProductName"))
+						.put("server_repo_name", productName)
 						.put("monitor_id", monitorId)
 						.put("product_id", context.get("productId"))
 						.put("build_id", buildId);

@@ -90,7 +90,7 @@ public class SDCsezBuildUpdateStep extends WorkflowStep
 							.put("data", new JSONObject().put("name", "initiatemetamigration")))
 						.put("arguments", new JSONObject()
 							.put("key", "initiateamigration")
-							.put("value", monitorId + "")
+							.put("value", monitorId + "|" + productName)
 							.put("type", "+")
 						));
 
