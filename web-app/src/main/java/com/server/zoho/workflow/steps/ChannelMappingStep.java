@@ -9,6 +9,7 @@ import com.server.zoho.service.MilestoneService;
 import com.server.framework.workflow.model.WorkflowEvent;
 import com.server.framework.workflow.model.WorkflowInstance;
 import com.server.zoho.workflow.model.BuildEventType;
+import com.server.zoho.workflow.model.ProductBuildOptions;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -50,7 +51,14 @@ public class ChannelMappingStep extends WorkflowStep
 		try
 		{
 			BuildProductEntity product = productOpt.get();
-			MilestoneService.ChannelMappingResult result = milestoneService.mapMilestoneToChannel(buildId, milestoneVersion, product.getProductName());
+
+			ProductBuildOptions options = ProductBuildOptions.fromContext(context, product.getProductName());
+			if(!options.isEnableChannelMapping())
+			{
+				return new WorkflowEvent(BuildEventType.NEXT_PRODUCT, Map.of("message", "Channel mapping not requested"));
+			}
+
+			MilestoneService.ChannelMappingResult result = milestoneService.mapMilestoneToChannel(buildId, milestoneVersion, product.getProductName(), options.getChannelName());
 
 			if(result.isSuccess() && result.getChannelUrl() != null)
 			{
@@ -61,7 +69,7 @@ public class ChannelMappingStep extends WorkflowStep
 			else
 			{
 				ZohoService.sendRetryBuildWorkflowMessage(context, "*[ " + product.getProductName() + " ]* Channel Mapping Failed");
-				return new WorkflowEvent(BuildEventType.CHANNEL_MAPPING_FAILED, Map.of("error", result.getMessage()));
+				return new WorkflowEvent(com.server.framework.workflow.definition.WorkFlowCommonEventType.WORKFLOW_FAILED, Map.of("error", result.getMessage()));
 			}
 
 		}
@@ -69,7 +77,7 @@ public class ChannelMappingStep extends WorkflowStep
 		{
 			buildProductService.markChannelMappingFailed(productOpt.orElse(null), e.getMessage());
 			ZohoService.sendRetryBuildWorkflowMessage(context, "*[ " + productOpt.get().getProductName() + " ]* Channel Mapping Failed");
-			return new WorkflowEvent(BuildEventType.CHANNEL_MAPPING_FAILED, Map.of("error", "Channel mapping failed: " + e.getMessage()));
+			return new WorkflowEvent(com.server.framework.workflow.definition.WorkFlowCommonEventType.WORKFLOW_FAILED, Map.of("error", "Channel mapping failed: " + e.getMessage()));
 		}
 	}
 }

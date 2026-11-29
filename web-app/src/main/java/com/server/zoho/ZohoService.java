@@ -11,6 +11,13 @@ import com.server.framework.http.HttpContext;
 import com.server.framework.security.SecurityUtil;
 import com.server.framework.service.ConfigurationService;
 import com.server.framework.service.OAuthService;
+import com.server.zoho.product.BehaviorConfig;
+import com.server.zoho.product.CliqButtonConfig;
+import com.server.zoho.product.CliqConfig;
+import com.server.zoho.product.ParallelProductConfig;
+import com.server.zoho.product.ProductRegistry;
+import com.server.zoho.product.RegionConfig;
+import com.server.zoho.product.SdConfig;
 
 import org.apache.commons.codec.digest.DigestUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -38,6 +45,7 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -55,6 +63,14 @@ import java.util.regex.Pattern;
 public class ZohoService
 {
 	private static final Logger LOGGER = Logger.getLogger(ZohoService.class.getName());
+
+	private static final String COMPLIANCE_PAYLOAD = "{"
+		+ "\"dpia\":{\"is_conducted\":false,\"reason\":\"Dailybuild which does not process new PII\"},"
+		+ "\"pentest\":{\"reason\":\"\",\"is_conducted\":true},"
+		+ "\"threat_model\":{\"is_conducted\":false,\"reason\":\"\"},"
+		+ "\"build_release_type\":0"
+		+ "}";
+
 	private static final Map<String, String> DC_DOMAIN_MAPPING;
 	static Map<String, Object> ZOHO_META_MAP;
 	private static final Map<String, Long> TOKEN_HASH_EXPIRY_TIME = new ConcurrentHashMap<>();
@@ -100,32 +116,37 @@ public class ZohoService
 
 	public static String uploadBuild(String productName, String milestoneVersion, String dc, String region, String comments) throws Exception
 	{
-		return uploadBuild(productName, milestoneVersion, dc, region, "production", "", false, null);
+		return uploadBuild(productName, milestoneVersion, dc, region, "production", "", false, null, null);
 	}
 
 	public static String uploadBuild(String productName, String milestoneVersion, String dc, String region, String buildStage, boolean isPatchBuild, String patchBuildURL) throws Exception
 	{
-		return uploadBuild(productName, milestoneVersion, dc, region, buildStage, null, isPatchBuild, patchBuildURL);
+		return uploadBuild(productName, milestoneVersion, dc, region, buildStage, null, isPatchBuild, patchBuildURL, null);
 	}
 
-	public static String uploadBuild(String productName, String milestoneVersion, String dc, String region, String buildStage, String comments, boolean isPatchBuild, String patchBuildURL)
+	public static String uploadBuild(String productName, String milestoneVersion, String dc, String region, String buildStage, String comments, boolean isPatchBuild, String patchBuildURL, String branchName)
 		throws Exception
 	{
 		if(isPatchBuild)
 		{
 			uploadBuildToLocalForPatch(productName, patchBuildURL);
 		}
+
+		ProductConfig productConfig = ProductRegistry.byRepoName(productName);
+		BehaviorConfig behavior = productConfig.getBehavior();
+
 		JSONObject buildOptions = new JSONObject()
 			.put("skip_continue", true)
-			.put("iast_jar_needed", !region.equals("IN"))
+			.put("iast_jar_needed", behavior.iastJarNeededFor(region))
 			.put("milestone_tag_needed", false);
 
 		JSONArray notifyTo = new JSONArray().put("pradheep.rkd@zohocorp.com");
 
-		ProductConfig productConfig = IntegService.getProductConfig(productName);
-		String buildURL = isPatchBuild ? patchBuildURL.concat("/").concat(productConfig.getPatchBuildZipName()) : getBuildURLForMilestone(productName, milestoneVersion);
+		String buildURL = isPatchBuild ? patchBuildURL.concat("/").concat(productConfig.getPatchBuildZipName()) : getBuildURLForMilestone(productName, milestoneVersion, branchName);
 
-		String comment = StringUtils.defaultIfEmpty(comments, DateUtil.getFormattedCurrentTime("'Master Build' dd MMMM yyyy").toUpperCase());
+		boolean isBranchBuild = StringUtils.isNotBlank(branchName) && !"master".equals(branchName);
+		String buildLabel = isBranchBuild ? "Branch Build" : "Master Build";
+		String comment = StringUtils.defaultIfEmpty(comments, DateUtil.getFormattedCurrentTime("'" + buildLabel + "' dd MMMM yyyy").toUpperCase());
 		JSONObject sdBuildUpdatePayload = new JSONObject()
 			.put("data_center", dc)
 			.put("region", region)
@@ -139,24 +160,9 @@ public class ZohoService
 			.put("is_patch_update", isPatchBuild)
 			.put("provision_type", "build_update");
 
-		if(StringUtils.equals(region, "IN"))
+		if(behavior.compliancePayloadNeededFor(region))
 		{
-			String compliance = "{\n"
-				+ "    \"dpia\": {\n"
-				+ "        \"is_conducted\": false,\n"
-				+ "        \"reason\": \"Dailybuild which does not process new PII\"\n"
-				+ "    },\n"
-				+ "    \"pentest\": {\n"
-				+ "        \"reason\": \"\",\n"
-				+ "        \"is_conducted\": true\n"
-				+ "    },\n"
-				+ "    \"threat_model\": {\n"
-				+ "        \"is_conducted\": false,\n"
-				+ "        \"reason\": \"\"\n"
-				+ "    },\n"
-				+ "    \"build_release_type\": 0\n"
-				+ "}";
-			sdBuildUpdatePayload.put("compliances", new JSONObject(compliance));
+			sdBuildUpdatePayload.put("compliances", new JSONObject(COMPLIANCE_PAYLOAD));
 		}
 
 		if(isPatchBuild)
@@ -166,36 +172,23 @@ public class ZohoService
 
 		if(!isPatchBuild && !StringUtils.equals(buildStage, "pre"))
 		{
-
-			if(StringUtils.equals("tpap_server", productName))
+			JSONArray parallelProducts = new JSONArray();
+			for(ParallelProductConfig pp : behavior.getParallelProducts())
 			{
-				if(!StringUtils.equals(region, "IN"))
-				{
-					JSONObject parallelProduct = new JSONObject();
-					parallelProduct.put("product", "ZPAYTPAP_MIGRATION");
-					parallelProduct.put("build_stage", buildStage);
-					parallelProduct.put("service_name", "ZPayTPAP");
-
-					sdBuildUpdatePayload.put("parallel_products", new JSONArray().put(parallelProduct));
-
-					buildOptions.put("skip_continue_for_parallel_products", true);
-				}
+				if(!pp.appliesForRegion(region)) continue;
+				parallelProducts.put(new JSONObject()
+					.put("product", pp.getProduct())
+					.put("build_stage", buildStage)
+					.put("service_name", pp.getServiceName()));
 			}
-			else if(StringUtils.equals("payout_server", productName))
+			if(!parallelProducts.isEmpty())
 			{
-				JSONObject parallelProduct = new JSONObject();
-				parallelProduct.put("product", "PAYOUTMIGRATION_IN");
-				parallelProduct.put("build_stage", buildStage);
-				parallelProduct.put("service_name", "Payout");
-
-				sdBuildUpdatePayload.put("parallel_products", new JSONArray().put(parallelProduct));
-
+				sdBuildUpdatePayload.put("parallel_products", parallelProducts);
 				buildOptions.put("skip_continue_for_parallel_products", true);
 			}
 		}
 
-		String sdBuildUpdateUrl = AppProperties.getProperty("zoho.sd.build.update.api.url");
-		sdBuildUpdateUrl = StringUtils.equals("tpap_server", productName) ? AppProperties.getProperty("zoho.zpaytpap.sd.build.update.api.url") : sdBuildUpdateUrl;
+		String sdBuildUpdateUrl = productConfig.getSd().getBuildUpdateUrl();
 		HttpHeaders headers = new HttpHeaders();
 		headers.set("Authorization", getSDAccessToken());
 		headers.setContentType(MediaType.APPLICATION_JSON);
@@ -222,7 +215,7 @@ public class ZohoService
 
 		JSONArray notifyTo = new JSONArray().put("pradheep.rkd@zohocorp.com");
 
-		ProductConfig productConfig = IntegService.getProductConfig(productName);
+		ProductConfig productConfig = ProductRegistry.byRepoName(productName);
 		String buildURL = patchBuildURL.concat("/").concat(productConfig.getPatchBuildZipName());
 
 		JSONObject sdBuildUpdatePayload = new JSONObject()
@@ -239,8 +232,7 @@ public class ZohoService
 			.put("provision_type", "build_update")
 			.put("sub_grids", new JSONArray().put("SAC"));
 
-		String sdBuildUpdateUrl = AppProperties.getProperty("zoho.sd.build.update.api.url");
-		sdBuildUpdateUrl = StringUtils.equals("tpap_server", productName) ? AppProperties.getProperty("zoho.zpaytpap.sd.build.update.api.url") : sdBuildUpdateUrl;
+		String sdBuildUpdateUrl = productConfig.getSd().getBuildUpdateUrl();
 		HttpHeaders headers = new HttpHeaders();
 		headers.set("Authorization", getSDAccessToken());
 		headers.setContentType(MediaType.APPLICATION_JSON);
@@ -296,8 +288,23 @@ public class ZohoService
 
 	public static String getBuildURLForMilestone(String productName, String milestoneVersion)
 	{
+		return getBuildURLForMilestone(productName, milestoneVersion, null);
+	}
+
+	/**
+	 * Resolves the build zip URL for a milestone. The configured {@code build_url} hardcodes
+	 * {@code /master/} in the path; if the build was triggered on a non-master branch, that
+	 * segment is swapped for the actual branch name.
+	 */
+	public static String getBuildURLForMilestone(String productName, String milestoneVersion, String branchName)
+	{
 		ProductConfig productConfig = IntegService.getProductConfig(productName);
-		return productConfig.getBuildUrl().replace("{0}", milestoneVersion);
+		String url = productConfig.getBuildUrl().replace("{0}", milestoneVersion);
+		if(org.apache.commons.lang3.StringUtils.isNotBlank(branchName) && !"master".equals(branchName))
+		{
+			url = url.replace("/master/", "/" + branchName + "/");
+		}
+		return url;
 	}
 
 	private void loadMeta()
@@ -341,7 +348,12 @@ public class ZohoService
 						String gitlabIssueUrl = config.get("gitlab_issue_url") != null ? config.get("gitlab_issue_url").toString() : null;
 						String patchBuildZipName = config.get("patch_build_zip_name") != null ? config.get("patch_build_zip_name").toString() : null;
 
-						productConfigMap.put(productName, new ProductConfig(productName, productId, channelName, branchName, isServerRepo, buildUrl, order, gitlabUrl, gitlabToken, parentProduct, gitlabIssueUrl, patchBuildZipName));
+						ProductConfig pc = new ProductConfig(productName, productId, channelName, branchName, isServerRepo, buildUrl, order, gitlabUrl, gitlabToken, parentProduct, gitlabIssueUrl, patchBuildZipName);
+						pc.setSd(buildSdConfig((Map<String, Object>) config.get("sd")));
+						pc.setRegion(buildRegionConfig((Map<String, Object>) config.get("region")));
+						pc.setCliq(buildCliqConfig((Map<String, Object>) config.get("cliq")));
+						pc.setBehavior(buildBehaviorConfig((Map<String, Object>) config.get("behavior")));
+						productConfigMap.put(productName, pc);
 					}
 				}
 
@@ -352,12 +364,129 @@ public class ZohoService
 
 				ZOHO_META_MAP.put("PAYOUT_PRODUCTS", data.get("payout_products"));
 				ZOHO_META_MAP.put("ZPAYTPAP_PRODUCTS", data.get("zpaytpap_products"));
+
+				// Capture every top-level *_products list in the yml (except integ_products) as a product group.
+				Map<String, List<String>> groups = new LinkedHashMap<>();
+				for(Map.Entry<String, Object> entry : data.entrySet())
+				{
+					String key = entry.getKey();
+					if(!key.endsWith("_products") || key.equals("integ_products")) continue;
+					if(entry.getValue() instanceof List)
+					{
+						groups.put(key, (List<String>) entry.getValue());
+					}
+				}
+				ZOHO_META_MAP.put("PRODUCT_GROUPS", groups);
 			}
 		}
 		catch(Exception e)
 		{
 			LOGGER.log(java.util.logging.Level.SEVERE, "Exception in loadProductConfiguration", e);
 		}
+	}
+
+	@SuppressWarnings("unchecked")
+	private static SdConfig buildSdConfig(Map<String, Object> raw)
+	{
+		if(raw == null) return null;
+		SdConfig c = new SdConfig();
+		c.setServiceName(asString(raw.get("service_name")));
+		c.setProductName(asString(raw.get("product_name")));
+		c.setMigrationProductName(asString(raw.get("migration_product_name")));
+		Map<String, Object> urls = (Map<String, Object>) raw.get("urls");
+		if(urls != null)
+		{
+			c.setBuildUpdateUrl(asString(urls.get("build_update")));
+			c.setBuildStatusUrl(asString(urls.get("build_status")));
+			c.setSchedulerUrl(asString(urls.get("scheduler")));
+			c.setMigrationUrl(asString(urls.get("migration")));
+			c.setMigrationStatusUrl(asString(urls.get("migration_status")));
+			c.setInMigrationStatusUrl(asString(urls.get("in_migration_status")));
+		}
+		return c;
+	}
+
+	@SuppressWarnings("unchecked")
+	private static RegionConfig buildRegionConfig(Map<String, Object> raw)
+	{
+		if(raw == null) return null;
+		RegionConfig c = new RegionConfig();
+		c.setCtDc(asString(raw.get("ct_dc")));
+		c.setSezDc(asString(raw.get("sez_dc")));
+		c.setInDc(asString(raw.get("in_dc")));
+		c.setInZpayDc(asString(raw.get("inzpay_dc")));
+		c.setSdRegion(asString(raw.get("sd_region")));
+		c.setInRegionCodes((List<String>) raw.get("in_region_codes"));
+		return c;
+	}
+
+	@SuppressWarnings("unchecked")
+	private static CliqConfig buildCliqConfig(Map<String, Object> raw)
+	{
+		if(raw == null) return null;
+		CliqConfig c = new CliqConfig();
+		Map<String, Object> buttons = (Map<String, Object>) raw.get("buttons");
+		if(buttons != null)
+		{
+			Map<String, List<CliqButtonConfig>> parsed = new HashMap<>();
+			for(Map.Entry<String, Object> e : buttons.entrySet())
+			{
+				List<Map<String, Object>> items = (List<Map<String, Object>>) e.getValue();
+				List<CliqButtonConfig> list = new ArrayList<>();
+				if(items != null)
+				{
+					for(Map<String, Object> item : items)
+					{
+						CliqButtonConfig b = new CliqButtonConfig();
+						b.setLabel(asString(item.get("label")));
+						b.setKey(asString(item.get("key")));
+						list.add(b);
+					}
+				}
+				parsed.put(e.getKey(), list);
+			}
+			c.setButtons(parsed);
+		}
+		return c;
+	}
+
+	@SuppressWarnings("unchecked")
+	private static BehaviorConfig buildBehaviorConfig(Map<String, Object> raw)
+	{
+		if(raw == null) return null;
+		BehaviorConfig c = new BehaviorConfig();
+		List<Map<String, Object>> parallels = (List<Map<String, Object>>) raw.get("parallel_products");
+		if(parallels != null)
+		{
+			List<ParallelProductConfig> list = new ArrayList<>();
+			for(Map<String, Object> p : parallels)
+			{
+				ParallelProductConfig pp = new ParallelProductConfig();
+				pp.setProduct(asString(p.get("product")));
+				pp.setServiceName(asString(p.get("service_name")));
+				pp.setSkipWhenRegionIn((List<String>) p.get("skip_when_region_in"));
+				list.add(pp);
+			}
+			c.setParallelProducts(list);
+		}
+		c.setIastJarNotNeededRegions((List<String>) raw.get("iast_jar_not_needed_regions"));
+		c.setCompliancePayloadRegions((List<String>) raw.get("compliance_payload_regions"));
+		Object skipSleep = raw.get("skip_local_build_update_sleep");
+		c.setSkipLocalBuildUpdateSleep(skipSleep != null && Boolean.parseBoolean(skipSleep.toString()));
+		Object preMilestoneSleep = raw.get("pre_milestone_sleep_enabled");
+		c.setPreMilestoneSleepEnabled(preMilestoneSleep != null && Boolean.parseBoolean(preMilestoneSleep.toString()));
+		Object ownerRotation = raw.get("has_build_owner_rotation");
+		c.setHasBuildOwnerRotation(ownerRotation == null || Boolean.parseBoolean(ownerRotation.toString()));
+		c.setPatchZipName(asString(raw.get("patch_zip_name")));
+		c.setProductGroup(asString(raw.get("product_group")));
+		c.setWorkflowName(asString(raw.get("workflow_name")));
+		c.setStageProducts((Map<String, String>) raw.get("stage_products"));
+		return c;
+	}
+
+	private static String asString(Object o)
+	{
+		return o != null ? o.toString() : null;
 	}
 
 	public static String createOrSendMessageToThread(String urlString, Map<String, Object> context, String threadTitle, String message, boolean canPostInGitIssue)
@@ -1126,8 +1255,7 @@ public class ZohoService
 	{
 		try
 		{
-			String sdBuildUpdateUrl = AppProperties.getProperty("zoho.sd.build.status.api.url");
-			sdBuildUpdateUrl = StringUtils.equals("tpap_server", product) ? AppProperties.getProperty("zoho.zpaytpap.sd.build.status.api.url") : sdBuildUpdateUrl;
+			String sdBuildUpdateUrl = ProductRegistry.byRepoName(product).getSd().getBuildStatusUrl();
 			HttpContext context = new HttpContext(sdBuildUpdateUrl.replace("/{BUILD_ID}", ""), "GET");
 
 			context.setParam("start_date", DateUtil.getFormattedTime(DateUtil.getCurrentTime().minusDays(10).toInstant().toEpochMilli(), "yyyy-MM-dd"));
@@ -1173,7 +1301,7 @@ public class ZohoService
 	{
 		try
 		{
-			HttpContext context = new HttpContext(AppProperties.getProperty("zoho.zpaytpap.sd.build.status.api.url").replace("/{BUILD_ID}", ""), "GET");
+			HttpContext context = new HttpContext(ProductRegistry.byRepoName(product).getSd().getBuildStatusUrl().replace("/{BUILD_ID}", ""), "GET");
 
 			context.setParam("start_date", DateUtil.getFormattedTime(DateUtil.getCurrentTime().minusDays(10).toInstant().toEpochMilli(), "yyyy-MM-dd"));
 			context.setParam("overall_status", "Completed");
@@ -1217,8 +1345,8 @@ public class ZohoService
 	{
 		try
 		{
-			String sdBuildUpdateUrl = AppProperties.getProperty("zoho.sd.build.update.api.url");
-			sdBuildUpdateUrl = StringUtils.contains(product, "tpap_server") ? AppProperties.getProperty("zoho.zpaytpap.sd.build.update.api.url") : sdBuildUpdateUrl;
+			ProductConfig productConfig = ProductRegistry.byRepoName(product);
+			String sdBuildUpdateUrl = productConfig.getSd().getBuildUpdateUrl();
 
 			String sdBuildOptionUrl = sdBuildUpdateUrl.replace("/action/build_update", "/buildoptions");
 
@@ -1488,11 +1616,7 @@ public class ZohoService
 
 	public static JSONObject getSDBuildStatus(String serverRepoName, String buildID) throws Exception
 	{
-		String sdBuildStatusFetchUrl = AppProperties.getProperty("zoho.sd.build.status.api.url");
-		sdBuildStatusFetchUrl = StringUtils.equals(serverRepoName, "tpap_server") ? AppProperties.getProperty("zoho.zpaytpap.sd.build.status.api.url") : sdBuildStatusFetchUrl;
-		sdBuildStatusFetchUrl = StringUtils.equals(serverRepoName, "tpap_server_sandbox") ? AppProperties.getProperty("zoho.zpaytpap.sandbox.sd.build.status.api.url") : sdBuildStatusFetchUrl;
-
-		sdBuildStatusFetchUrl = sdBuildStatusFetchUrl.replace("{BUILD_ID}", buildID);
+		String sdBuildStatusFetchUrl = ProductRegistry.byRepoName(serverRepoName).getSd().getBuildStatusUrl().replace("{BUILD_ID}", buildID);
 
 		HttpContext httpContext = new HttpContext(sdBuildStatusFetchUrl, "GET");
 		httpContext.setHeader("Authorization", ZohoService.getSDAccessToken());
@@ -1510,10 +1634,9 @@ public class ZohoService
 
 	public static JSONObject getSDMigrationBuildStatus(String serverRepoName, String buildID, boolean isIN) throws Exception
 	{
-		String sdBuildStatusFetchUrl = AppProperties.getProperty("zoho.sd.migration.status.api.url");
-		sdBuildStatusFetchUrl = StringUtils.equals(serverRepoName, "tpap_server") ? isIN ? AppProperties.getProperty("zoho.zpaytpap.sd.in.migration.status.api.url") : AppProperties.getProperty("zoho.zpaytpap.sd.migration.status.api.url") : sdBuildStatusFetchUrl;
-
-		sdBuildStatusFetchUrl = sdBuildStatusFetchUrl.replace("{BUILD_ID}", buildID);
+		SdConfig sd = ProductRegistry.byRepoName(serverRepoName).getSd();
+		String migrationStatusUrl = isIN && sd.getInMigrationStatusUrl() != null ? sd.getInMigrationStatusUrl() : sd.getMigrationStatusUrl();
+		String sdBuildStatusFetchUrl = migrationStatusUrl.replace("{BUILD_ID}", buildID);
 
 		HttpContext httpContext = new HttpContext(sdBuildStatusFetchUrl, "GET");
 		httpContext.setHeader("Authorization", ZohoService.getSDAccessToken());
@@ -1531,9 +1654,7 @@ public class ZohoService
 
 	public static JSONObject markScheduledBuildAsReady(String serverRepoName, String buildID) throws Exception
 	{
-		String sdScheduleUrl = AppProperties.getProperty("zoho.sd.build.scheduler.api.url");
-		sdScheduleUrl = StringUtils.contains(serverRepoName, "tpap_server") ? AppProperties.getProperty("zoho.zpaytpap.sd.build.scheduler.api.url") : sdScheduleUrl;
-		sdScheduleUrl = StringUtils.equals(serverRepoName, "tpap_server_sandbox") ? sdScheduleUrl.replace("ZPayTPAP", "ZPaySandbox") : sdScheduleUrl;
+		String sdScheduleUrl = ProductRegistry.byRepoName(serverRepoName).getSd().getSchedulerUrl();
 
 		JSONObject payload = new JSONObject();
 		JSONArray buildIDsObject = new JSONArray();

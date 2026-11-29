@@ -19,6 +19,8 @@ import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 @Service
 public class MilestoneService
@@ -33,9 +35,15 @@ public class MilestoneService
 
 	public MilestoneResult moveBuildToMilestone(Long buildId, String productName)
 	{
+		ProductConfig pc = IntegService.getProductConfig(productName);
+		return moveBuildToMilestone(buildId, productName, pc != null ? pc.getBranch() : null);
+	}
+
+	public MilestoneResult moveBuildToMilestone(Long buildId, String productName, String branchName)
+	{
 		try
 		{
-			LOGGER.info("Starting milestone creation for build ID: " + buildId + ", product: " + productName);
+			LOGGER.info("Starting milestone creation for build ID: " + buildId + ", product: " + productName + ", branch: " + branchName);
 
 			ProductConfig productConfig = IntegService.getProductConfig(productName);
 			if(productConfig == null)
@@ -44,19 +52,37 @@ public class MilestoneService
 			}
 
 			String productId = productConfig.getId();
-			String branchName = productConfig.getBranch();
+			if(StringUtils.isBlank(branchName))
+			{
+				branchName = productConfig.getBranch();
+			}
 
 			LOGGER.info("Product ID: " + productId + ", Branch: " + branchName);
 
 			String previousMilestone = getPreviousMilestoneVersion(productId, branchName);
-			if(previousMilestone == null)
+			String newMilestone;
+
+			if(previousMilestone != null)
+			{
+				LOGGER.info("Previous milestone on branch '" + branchName + "': " + previousMilestone);
+				newMilestone = calculateNewMilestoneVersion(previousMilestone, branchName);
+			}
+			else if(!"master".equals(branchName))
+			{
+				// No milestone yet on this branch — bootstrap from master's latest + "-alpha1".
+				String masterLatest = getPreviousMilestoneVersion(productId, "master");
+				if(masterLatest == null)
+				{
+					return new MilestoneResult(false, "No previous milestone found for " + productName + " on branch '" + branchName + "' or master");
+				}
+				LOGGER.info("No milestone on branch '" + branchName + "'; using master latest " + masterLatest + " + -alpha1");
+				newMilestone = appendAlpha1(masterLatest);
+			}
+			else
 			{
 				return new MilestoneResult(false, "Could not find previous milestone for product: " + productName);
 			}
 
-			LOGGER.info("Previous milestone: " + previousMilestone);
-
-			String newMilestone = calculateNewMilestoneVersion(previousMilestone);
 			LOGGER.info("New milestone: " + newMilestone);
 
 			String finalMilestone = null;
@@ -69,6 +95,12 @@ public class MilestoneService
 				}
 				catch(AppException e)
 				{
+					if(StringUtils.contains(e.getMessage(), "already exists in buildlog table"))
+					{
+						newMilestone = calculateNewMilestoneVersion(newMilestone, branchName);
+						LOGGER.info("Already exists so retrying with New milestone: " + newMilestone);
+						continue;
+					}
 					if(!StringUtils.contains(e.getMessage().toLowerCase(), "Hacksaw Report Not Found".toLowerCase()) && !StringUtils.contains(e.getMessage().toLowerCase(), "Hacksaw Report has blocking issues".toLowerCase()))
 					{
 						LOGGER.log(Level.SEVERE, "Attempt " + (i + 1) + " failed to move milestone: ", e);
@@ -96,6 +128,11 @@ public class MilestoneService
 
 	public ChannelMappingResult mapMilestoneToChannel(Long buildId, String milestoneVersion, String productName)
 	{
+		return mapMilestoneToChannel(buildId, milestoneVersion, productName, null);
+	}
+
+	public ChannelMappingResult mapMilestoneToChannel(Long buildId, String milestoneVersion, String productName, String channelNameOverride)
+	{
 		try
 		{
 			LOGGER.info("Starting channel mapping for build ID: " + buildId + ", milestone: " + milestoneVersion + ", product: " + productName);
@@ -107,7 +144,7 @@ public class MilestoneService
 			}
 
 			String productId = productConfig.getId();
-			String channelName = productConfig.getChannel();
+			String channelName = StringUtils.defaultIfBlank(channelNameOverride, productConfig.getChannel());
 
 			LOGGER.info("Product ID: " + productId + ", Channel: " + channelName);
 
@@ -209,25 +246,49 @@ public class MilestoneService
 		}
 	}
 
-	private String calculateNewMilestoneVersion(String previousMilestone)
-	{
-		String pattern = "^([\\w]+)_(\\d+)\\.(\\d+)\\.(\\d+)(?:-(alpha|beta)(\\d+))?$";
-		String product = previousMilestone.replaceAll(pattern, "$1");
-		String major = previousMilestone.replaceAll(pattern, "$2");
-		String minor = previousMilestone.replaceAll(pattern, "$3");
-		String patch = previousMilestone.replaceAll(pattern, "$4");
-		String alphaBeta = previousMilestone.replaceAll(pattern, "$5");
-		String alphaBetaVersion = previousMilestone.replaceAll(pattern, "$6");
+	private static final Pattern MILESTONE_PATTERN = Pattern.compile("^(\\w+)_(\\d+)\\.(\\d+)\\.(\\d+)(?:-(alpha|beta)(\\d+))?$");
 
-		LOGGER.info("Parsed milestone - Product: " + product + ", Major: " + major +
-			", Minor: " + minor + ", Patch: " + patch + ", Alpha/Beta: " + alphaBeta + alphaBetaVersion);
+	/**
+	 * master → bump alphabeta if present, else bump patch (preserves legacy production-cut behavior).
+	 * non-master branches → always end with -alphaN (bump if present, else add -alpha1).
+	 */
+	private String calculateNewMilestoneVersion(String previousMilestone, String branchName)
+	{
+		Matcher m = MILESTONE_PATTERN.matcher(previousMilestone);
+		if(!m.matches())
+		{
+			LOGGER.warning("Unable to parse milestone '" + previousMilestone + "'; appending -alpha1");
+			return previousMilestone + "-alpha1";
+		}
+		String base = m.group(1) + "_" + m.group(2) + "." + m.group(3) + "." + m.group(4);
+		String alphaBeta = m.group(5);
+		String alphaBetaVersion = m.group(6);
+		LOGGER.info("Parsed milestone - base: " + base + ", alpha/beta: " + alphaBeta + alphaBetaVersion);
 
 		if(StringUtils.isNotEmpty(alphaBetaVersion))
 		{
-			return product + "_" + major + "." + minor + "." + patch + "-" + alphaBeta + (Integer.parseInt(alphaBetaVersion) + 1);
+			return base + "-" + alphaBeta + (Integer.parseInt(alphaBetaVersion) + 1);
 		}
 
-		return product + "_" + major + "." + minor + "." + (Integer.parseInt(patch) + 1);
+		if("master".equals(branchName))
+		{
+			int patch = Integer.parseInt(m.group(4));
+			return m.group(1) + "_" + m.group(2) + "." + m.group(3) + "." + (patch + 1);
+		}
+
+		// non-master branch with no alphabeta suffix yet — start alpha chain
+		return base + "-alpha1";
+	}
+
+	private String appendAlpha1(String masterMilestone)
+	{
+		Matcher m = MILESTONE_PATTERN.matcher(masterMilestone);
+		if(!m.matches())
+		{
+			return masterMilestone + "-alpha1";
+		}
+		String base = m.group(1) + "_" + m.group(2) + "." + m.group(3) + "." + m.group(4);
+		return base + "-alpha1";
 	}
 
 	private String moveMilestoneToNewerBuild(Long buildLogId, String newMilestone) throws Exception
@@ -262,7 +323,7 @@ public class MilestoneService
 		{
 			JsonNode responseJson = objectMapper.readTree(response.getBody());
 
-			if(responseJson.has("meta") && ((message = responseJson.get("meta").get("message").asText().toLowerCase()).contains("move Successfully".toLowerCase()) || message.toLowerCase().contains("is already exists in buildlog table".toLowerCase())))
+			if(responseJson.has("meta") && ((message = responseJson.get("meta").get("message").asText().toLowerCase()).contains("move Successfully".toLowerCase())))
 			{
 				LOGGER.info("Milestone moved successfully");
 				return newMilestone;

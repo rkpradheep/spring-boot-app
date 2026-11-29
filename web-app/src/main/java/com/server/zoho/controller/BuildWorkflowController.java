@@ -10,6 +10,7 @@ import com.server.zoho.BuildResponse;
 import com.server.zoho.ZohoService;
 import com.server.zoho.repository.BuildProductRepository;
 import com.server.zoho.workflow.model.BuildEventType;
+import com.server.zoho.workflow.model.ProductBuildOptions;
 import com.server.framework.workflow.model.WorkflowInstance;
 import com.server.framework.workflow.model.WorkflowStatus;
 import com.server.framework.workflow.model.WorkflowEvent;
@@ -39,37 +40,27 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.stream.Collectors;
 
-@RestController
-@RequestMapping("/api/v1/zoho/workflow")
-public class BuildWorkflowController
+@RestController @RequestMapping("/api/v1/zoho/workflow") public class BuildWorkflowController
 {
 
 	private static final Logger LOGGER = Logger.getLogger(BuildWorkflowController.class.getName());
-	@Autowired
-	private WorkflowEngine workflowEngine;
+	@Autowired private WorkflowEngine workflowEngine;
 
-	@Autowired
-	private WorkflowService persistenceService;
+	@Autowired private WorkflowService persistenceService;
 
-	@Autowired
-	private BuildProductRepository buildProductRepository;
+	@Autowired private BuildProductRepository buildProductRepository;
 
-	@Autowired
-	private IntegService integService;
+	@Autowired private IntegService integService;
 
-	@Autowired
-	BuildMonitorService buildMonitorService;
+	@Autowired BuildMonitorService buildMonitorService;
 
-	@Autowired
-	BuildProductService buildProductService;
+	@Autowired BuildProductService buildProductService;
 
 	@Autowired LockService lockService;
 
 	@Autowired WorkflowService workflowService;
 
-	@Transactional
-	@PostMapping("/build/start")
-	public ResponseEntity<Map<String, Object>> startBuildWorkflow(@RequestBody BuildWorkflowRequest request)
+	@Transactional @PostMapping("/build/start") public ResponseEntity<Map<String, Object>> startBuildWorkflow(@RequestBody BuildWorkflowRequest request)
 	{
 		try
 		{
@@ -87,7 +78,6 @@ public class BuildWorkflowController
 					throw new AppException("A build workflow for product " + productName + " is already running. Please wait for it to complete before starting a new one.");
 				});
 			}
-
 
 			List<String> payoutProducts = new ArrayList<>((List<String>) ZohoService.getMetaConfig("PAYOUT_PRODUCTS"));
 			List<String> tpapProducts = new ArrayList<>((List<String>) ZohoService.getMetaConfig("ZPAYTPAP_PRODUCTS"));
@@ -121,9 +111,8 @@ public class BuildWorkflowController
 		}
 	}
 
-	@Transactional
-	@PostMapping("/patch-build/start")
-	public ResponseEntity<Map<String, Object>> startPatchBuildWorkflow(@RequestParam("product_name") String productName, @RequestParam("branch_name") String branchName) throws Exception
+	@Transactional @PostMapping("/patch-build/start") public ResponseEntity<Map<String, Object>> startPatchBuildWorkflow(@RequestParam("product_name") String productName, @RequestParam("branch_name") String branchName)
+		throws Exception
 	{
 		lockService.acquireCommonLock();
 
@@ -143,14 +132,25 @@ public class BuildWorkflowController
 		};
 
 		String referenceID = monitor.getId().toString();
-		workflowEngine.scheduleWorkflow("BuildWorkflow", referenceID, context, ZohoService.getCurrentUserEmail());
+		String workflowName = IntegService.getProductConfig(productName).getBehavior().getWorkflowName();
+		workflowEngine.scheduleWorkflow(workflowName, referenceID, context, ZohoService.getCurrentUserEmail());
 
 		return ResponseEntity.badRequest().body(ApiResponseBuilder.success("Patch Build scheduled successfully", null));
 	}
 
-	@Transactional
-	@PostMapping("/build/stop/{workflowId}")
-	public ResponseEntity<Map<String, Object>> stopBuildWorkflow(@PathVariable("workflowId") String workflowId)
+	// /signal removed — gates pre-stage the next state before pausing; /resume just wakes the engine.
+
+	@PostMapping("/instances/{workflowId}/pause") public ResponseEntity<Map<String, Object>> pauseBuildWorkflow(@PathVariable("workflowId") String workflowId)
+	{
+		boolean ok = workflowEngine.pauseWorkflow(workflowId);
+		if(!ok)
+		{
+			return ResponseEntity.badRequest().body(ApiResponseBuilder.error("Cannot pause this workflow", 400));
+		}
+		return ResponseEntity.ok(ApiResponseBuilder.success("Workflow paused", Map.of("workflowId", workflowId)));
+	}
+
+	@Transactional @PostMapping("/build/stop/{workflowId}") public ResponseEntity<Map<String, Object>> stopBuildWorkflow(@PathVariable("workflowId") String workflowId)
 	{
 		try
 		{
@@ -160,19 +160,13 @@ public class BuildWorkflowController
 
 			if(instanceOpt.isEmpty())
 			{
-				return ResponseEntity.badRequest().body(ApiResponseBuilder.error(
-					"Workflow instance not found",
-					404
-				));
+				return ResponseEntity.badRequest().body(ApiResponseBuilder.error("Workflow instance not found", 404));
 			}
 			WorkflowInstance instance = instanceOpt.get();
 
 			if(instance.getStatus() != WorkflowStatus.RUNNING)
 			{
-				return ResponseEntity.badRequest().body(ApiResponseBuilder.error(
-					"Cannot stop a workflow that is not running. Current status: " + instance.getStatus(),
-					400
-				));
+				return ResponseEntity.badRequest().body(ApiResponseBuilder.error("Cannot stop a workflow that is not running. Current status: " + instance.getStatus(), 400));
 			}
 
 			instance.setStatus(WorkflowStatus.CANCELLED);
@@ -202,9 +196,7 @@ public class BuildWorkflowController
 				}
 			}
 
-			return ResponseEntity.ok(ApiResponseBuilder.create().message(
-				"Workflow cancellation initiated successfully"
-			).build());
+			return ResponseEntity.ok(ApiResponseBuilder.create().message("Workflow cancellation initiated successfully").build());
 
 		}
 		catch(AppException ae)
@@ -218,8 +210,7 @@ public class BuildWorkflowController
 
 	}
 
-	@GetMapping("/instances/{instanceId}")
-	public ResponseEntity<Map<String, Object>> getWorkflowInstance(@PathVariable String instanceId)
+	@GetMapping("/instances/{instanceId}") public ResponseEntity<Map<String, Object>> getWorkflowInstance(@PathVariable String instanceId)
 	{
 		try
 		{
@@ -227,91 +218,63 @@ public class BuildWorkflowController
 
 			if(instanceOpt.isEmpty())
 			{
-				return ResponseEntity.badRequest().body(ApiResponseBuilder.error(
-					"Workflow instance not found",
-					404
-				));
+				return ResponseEntity.badRequest().body(ApiResponseBuilder.error("Workflow instance not found", 404));
 			}
 
 			WorkflowInstance instance = instanceOpt.get();
 
-			return ResponseEntity.ok(ApiResponseBuilder.success(
-				"Workflow instance retrieved successfully",
-				createInstanceResponse(instance)
-			));
+			return ResponseEntity.ok(ApiResponseBuilder.success("Workflow instance retrieved successfully", createInstanceResponse(instance)));
 
 		}
 		catch(Exception e)
 		{
-			return ResponseEntity.badRequest().body(ApiResponseBuilder.error(
-				"Error retrieving workflow instance: " + e.getMessage(),
-				400
-			));
+			return ResponseEntity.badRequest().body(ApiResponseBuilder.error("Error retrieving workflow instance: " + e.getMessage(), 400));
 		}
 	}
 
-	@GetMapping("/instances")
-	public ResponseEntity<Map<String, Object>> getAllWorkflowInstances()
+	@GetMapping("/instances") public ResponseEntity<Map<String, Object>> getAllWorkflowInstances()
 	{
 		try
 		{
 			List<WorkflowInstance> instances = workflowEngine.getAllInstances();
 
-			List<Map<String, Object>> instanceResponses = instances.stream()
-				.map(this::createInstanceResponse)
-				.toList();
+			List<Map<String, Object>> instanceResponses = instances.stream().map(this::createInstanceResponse).toList();
 
 			Map<String, Object> data = new HashMap<>();
 			data.put("instances", instanceResponses);
 			data.put("total", instances.size());
 
-			return ResponseEntity.ok(ApiResponseBuilder.success(
-				"Workflow instances retrieved successfully",
-				data
-			));
+			return ResponseEntity.ok(ApiResponseBuilder.success("Workflow instances retrieved successfully", data));
 
 		}
 		catch(Exception e)
 		{
-			return ResponseEntity.badRequest().body(ApiResponseBuilder.error(
-				"Error retrieving workflow instances: " + e.getMessage(),
-				400
-			));
+			return ResponseEntity.badRequest().body(ApiResponseBuilder.error("Error retrieving workflow instances: " + e.getMessage(), 400));
 		}
 	}
 
-	@GetMapping("/instances/recent")
-	public ResponseEntity<Map<String, Object>> getRecentWorkflowInstances()
+	@GetMapping("/instances/recent") public ResponseEntity<Map<String, Object>> getRecentWorkflowInstances()
 	{
 		try
 		{
 			List<WorkflowInstance> instances = persistenceService.getRecentInstances(10);
 
-			List<Map<String, Object>> instanceResponses = instances.stream()
-				.map(this::createInstanceResponse)
-				.toList();
+			List<Map<String, Object>> instanceResponses = instances.stream().map(this::createInstanceResponse).toList();
 
 			Map<String, Object> data = new HashMap<>();
 			data.put("instances", instanceResponses);
 			data.put("total", instances.size());
 
-			return ResponseEntity.ok(ApiResponseBuilder.success(
-				"Recent workflow instances retrieved successfully",
-				data
-			));
+			return ResponseEntity.ok(ApiResponseBuilder.success("Recent workflow instances retrieved successfully", data));
 
 		}
 		catch(Exception e)
 		{
-			return ResponseEntity.badRequest().body(ApiResponseBuilder.error(
-				"Error retrieving recent workflow instances: " + e.getMessage(),
-				400
-			));
+			return ResponseEntity.badRequest().body(ApiResponseBuilder.error("Error retrieving recent workflow instances: " + e.getMessage(), 400));
 		}
 	}
 
-	@DeleteMapping("/instances/{instanceId}")
-	public ResponseEntity<Map<String, Object>> deleteWorkflow(@PathVariable String instanceId)
+	@DeleteMapping("/instances/{instanceId}") public ResponseEntity<Map<String, Object>> deleteWorkflow(@PathVariable String instanceId)
 	{
 		try
 		{
@@ -319,20 +282,14 @@ public class BuildWorkflowController
 
 			if(instanceOpt.isEmpty())
 			{
-				return ResponseEntity.badRequest().body(ApiResponseBuilder.error(
-					"Workflow instance not found",
-					404
-				));
+				return ResponseEntity.badRequest().body(ApiResponseBuilder.error("Workflow instance not found", 404));
 			}
 
 			WorkflowInstance instance = instanceOpt.get();
 
 			if(instance.getStatus() == WorkflowStatus.RUNNING)
 			{
-				return ResponseEntity.badRequest().body(ApiResponseBuilder.error(
-					"Cannot delete a running workflow. Please wait for it to complete or fail.",
-					400
-				));
+				return ResponseEntity.badRequest().body(ApiResponseBuilder.error("Cannot delete a running workflow. Please wait for it to complete or fail.", 400));
 			}
 
 			workflowEngine.deleteWorkflow(instanceId);
@@ -343,23 +300,16 @@ public class BuildWorkflowController
 			Map<String, Object> data = new HashMap<>();
 			data.put("instanceId", instanceId);
 
-			return ResponseEntity.ok(ApiResponseBuilder.success(
-				"Workflow deleted successfully",
-				data
-			));
+			return ResponseEntity.ok(ApiResponseBuilder.success("Workflow deleted successfully", data));
 
 		}
 		catch(Exception e)
 		{
-			return ResponseEntity.badRequest().body(ApiResponseBuilder.error(
-				"Error deleting workflow: " + e.getMessage(),
-				400
-			));
+			return ResponseEntity.badRequest().body(ApiResponseBuilder.error("Error deleting workflow: " + e.getMessage(), 400));
 		}
 	}
 
-	@GetMapping("/statistics")
-	public ResponseEntity<Map<String, Object>> getWorkflowStatistics()
+	@GetMapping("/statistics") public ResponseEntity<Map<String, Object>> getWorkflowStatistics()
 	{
 		try
 		{
@@ -370,28 +320,21 @@ public class BuildWorkflowController
 			statistics.put("running", stats.getRunning());
 			statistics.put("completed", stats.getCompleted());
 			statistics.put("failed", stats.getFailed());
-			statistics.put("suspended", stats.getSuspended());
+			statistics.put("paused", stats.getPaused());
 			statistics.put("cancelled", stats.getCancelled());
 			statistics.put("successRate", stats.getSuccessRate());
 			statistics.put("failureRate", stats.getFailureRate());
 
-			return ResponseEntity.ok(ApiResponseBuilder.success(
-				"Workflow statistics retrieved successfully",
-				statistics
-			));
+			return ResponseEntity.ok(ApiResponseBuilder.success("Workflow statistics retrieved successfully", statistics));
 
 		}
 		catch(Exception e)
 		{
-			return ResponseEntity.badRequest().body(ApiResponseBuilder.error(
-				"Error retrieving workflow statistics: " + e.getMessage(),
-				400
-			));
+			return ResponseEntity.badRequest().body(ApiResponseBuilder.error("Error retrieving workflow statistics: " + e.getMessage(), 400));
 		}
 	}
 
-	@GetMapping("/status/{workflowId}")
-	public ResponseEntity<Map<String, Object>> getWorkflowStatus(@PathVariable("workflowId") String workflowId)
+	@GetMapping("/status/{workflowId}") public ResponseEntity<Map<String, Object>> getWorkflowStatus(@PathVariable("workflowId") String workflowId)
 	{
 		try
 		{
@@ -401,10 +344,7 @@ public class BuildWorkflowController
 
 			if(monitorOpt.isEmpty())
 			{
-				return ResponseEntity.badRequest().body(ApiResponseBuilder.error(
-					"Workflow not found with ID: " + workflowId,
-					404
-				));
+				return ResponseEntity.badRequest().body(ApiResponseBuilder.error("Workflow not found with ID: " + workflowId, 404));
 			}
 
 			BuildMonitorEntity monitor = monitorOpt.get();
@@ -419,78 +359,85 @@ public class BuildWorkflowController
 			data.put("completedProducts", monitor.getCompletedProducts());
 			data.put("products", products);
 
-			return ResponseEntity.ok(ApiResponseBuilder.success(
-				"Workflow status retrieved successfully",
-				data
-			));
+			return ResponseEntity.ok(ApiResponseBuilder.success("Workflow status retrieved successfully", data));
 
 		}
 		catch(Exception e)
 		{
-			return ResponseEntity.badRequest().body(ApiResponseBuilder.error(
-				"Error retrieving workflow status: " + e.getMessage(),
-				400
-			));
+			return ResponseEntity.badRequest().body(ApiResponseBuilder.error("Error retrieving workflow status: " + e.getMessage(), 400));
 		}
 	}
 
-	@Transactional
-	@PostMapping("/instances/{workflowId}/resume")
-	public ResponseEntity<Map<String, Object>> resumeWorkflow(@PathVariable("workflowId") String workflowId)
+	/**
+	 * Wake a paused workflow. The gate that paused has already set `currentState` to the state the
+	 * engine should run next — so this just flips PAUSED→RUNNING and reschedules. No event routing.
+	 * <p>
+	 * Any query params are merged into context verbatim so the pre-staged step can read them.
+	 * Example: {@code /resume?action=CONTINUE_MIGRATION} puts {@code action=CONTINUE_MIGRATION}
+	 * into context for MigrationPollStepBase. Values arrive as strings; downstream steps can JSON-decode
+	 * at read-time if they need structure.
+	 */
+	@Transactional @PostMapping("/instances/{workflowId}/resume") public ResponseEntity<Map<String, Object>> resumeWorkflow(@PathVariable("workflowId") String workflowId, @RequestParam(required = false) Map<String, String> queryParams)
 	{
 		try
 		{
 			lockService.acquireCommonLock();
 
 			Optional<WorkflowInstance> instanceOpt = workflowEngine.getInstance(workflowId);
-
 			if(instanceOpt.isEmpty())
 			{
-				return ResponseEntity.badRequest().body(ApiResponseBuilder.error(
-					"Workflow instance not found",
-					404
-				));
+				return ResponseEntity.badRequest().body(ApiResponseBuilder.error("Workflow instance not found", 404));
 			}
 
 			WorkflowInstance instance = instanceOpt.get();
-
-			if(instance.getStatus() != WorkflowStatus.SUSPENDED)
+			if(instance.getStatus() != WorkflowStatus.PAUSED)
 			{
-				return ResponseEntity.badRequest().body(ApiResponseBuilder.error(
-					"Cannot resume a workflow that is not suspended. Current status: " + instance.getStatus(),
-					400
-				));
+				return ResponseEntity.badRequest().body(ApiResponseBuilder.error("Cannot resume a workflow that is not paused. Current status: " + instance.getStatus(), 400));
+			}
+
+			// Stale-click guard: buttons embed the state the workflow was supposed to resume at.
+			// If someone else already resumed past it, reject with a clear message.
+			String expectedState = queryParams != null ? queryParams.remove("expected_state") : null;
+			if(StringUtils.isNotBlank(expectedState) && !expectedState.equals(instance.getCurrentState()))
+			{
+				return ResponseEntity.status(409).body(ApiResponseBuilder.error("Workflow has moved past this step. Expected state: " + expectedState + "; currently at: " + instance.getCurrentState(), 409));
 			}
 
 			Map<String, Object> context = (Map<String, Object>) instance.getContext();
-
-
-
-			String messageID =  (String) context.get("messageID");
-			if(StringUtils.isNotEmpty(ZohoService.getCurrentUserEmail()) && StringUtils.isNotEmpty(messageID))
+			String currentUser = ZohoService.getCurrentUserEmail();
+			if(StringUtils.isNotEmpty(currentUser))
 			{
-				String message = "Workflow resumed successfully!\n\n Initiated by : {@" + ZohoService.getCurrentUserEmail() + "}";
-				ZohoService.createOrSendMessageToThread(CommonService.getDefaultChannelUrl(), context, "MASTER BUILD", message);
+				context.put("last_initiated_by", currentUser);
 			}
 
+			Map<String, Object> ctxOverlay = new HashMap<>();
+			if(queryParams != null)
+			{
+				ctxOverlay.putAll(queryParams);
+			}
 
-			context.put("isInvokedFromResumeFlow", true);
-			instance.setContext(context);
-			instance.setStatus(WorkflowStatus.RUNNING);
-			instance.setLastModifiedBy(ZohoService.getCurrentUserEmail());
-			instance.setLastUpdateTime(System.currentTimeMillis());
+			String messageID = (String) context.get("messageID");
+			//			if(StringUtils.isNotEmpty(currentUser) && StringUtils.isNotEmpty(messageID))
+			//			{
+			//				String message = "Workflow resumed — next state: " + instance.getCurrentState() + "\n\nInitiated by : {@" + currentUser + "}";
+			//				ZohoService.createOrSendMessageToThread(CommonService.getDefaultChannelUrl(), context, "MASTER BUILD", message);
+			//			}
+
+			instance.setLastModifiedBy(currentUser);
 			workflowService.saveInstance(instance);
 
-			workflowEngine.executeCurrentStep(instance);
+			boolean ok = workflowEngine.resumeWorkflow(workflowId, ctxOverlay);
+			if(!ok)
+			{
+				return ResponseEntity.badRequest().body(ApiResponseBuilder.error("Resume failed", 400));
+			}
 
 			Map<String, Object> data = new HashMap<>();
 			data.put("workflowId", workflowId);
 			data.put("newStatus", "RUNNING");
+			data.put("currentState", instance.getCurrentState());
 
-			return ResponseEntity.ok(ApiResponseBuilder.success(
-				"Workflow resume initiated successfully",
-				data
-			));
+			return ResponseEntity.ok(ApiResponseBuilder.success("Workflow resumed", data));
 		}
 		catch(AppException ae)
 		{
@@ -502,8 +449,7 @@ public class BuildWorkflowController
 		}
 	}
 
-	@PostMapping("/instances/{workflowId}/retry")
-	public ResponseEntity<Map<String, Object>> retryWorkflow(@PathVariable("workflowId") String workflowId)
+	@PostMapping("/instances/{workflowId}/retry") public ResponseEntity<Map<String, Object>> retryWorkflow(@PathVariable("workflowId") String workflowId)
 	{
 		try
 		{
@@ -511,57 +457,42 @@ public class BuildWorkflowController
 
 			if(!instanceOpt.isPresent())
 			{
-				return ResponseEntity.badRequest().body(ApiResponseBuilder.error(
-					"Workflow not found with ID: " + workflowId,
-					404
-				));
+				return ResponseEntity.badRequest().body(ApiResponseBuilder.error("Workflow not found with ID: " + workflowId, 404));
 			}
 
 			WorkflowInstance instance = instanceOpt.get();
 
-			if(instance.getStatus() != WorkflowStatus.FAILED && !(instance.getStatus() == WorkflowStatus.COMPLETED && "WORKFLOW_FAILED".equals(instance.getCurrentState())))
+			if(instance.getStatus() != WorkflowStatus.FAILED)
 			{
-				return ResponseEntity.badRequest().body(ApiResponseBuilder.error(
-					"Workflow is not in FAILED state or COMPLETED with WORKFLOW_FAILED. Current status: " +
-						instance.getStatus() + ", Current state: " + instance.getCurrentState(),
-					400
-				));
+				return ResponseEntity.badRequest().body(ApiResponseBuilder.error("Workflow is not in FAILED state. Current status: " + instance.getStatus() + ", Current state: " + instance.getCurrentState(), 400));
 			}
 
-			instance.setStatus(WorkflowStatus.RUNNING);
 			instance.setLastModifiedBy(ZohoService.getCurrentUserEmail());
-
 			workflowService.saveInstance(instance);
 
 			Map<String, Object> context = (Map<String, Object>) instance.getContext();
-			String messageID =  (String) context.get("messageID");
+			String messageID = (String) context.get("messageID");
 			if(StringUtils.isNotEmpty(ZohoService.getCurrentUserEmail()) && StringUtils.isNotEmpty(messageID))
 			{
 				String message = "Retry initiated successfully!\n\n Initiated by : {@" + ZohoService.getCurrentUserEmail() + "}";
 				ZohoService.createOrSendMessageToThread(CommonService.getDefaultChannelUrl(), context, "MASTER BUILD", message);
 			}
 
-
-			WorkflowEvent retryEvent = new WorkflowEvent(BuildEventType.RETRY_REQUESTED);
-			workflowEngine.processEvent(workflowId, retryEvent);
-
+			if(!workflowEngine.retryWorkflow(workflowId))
+			{
+				return ResponseEntity.badRequest().body(ApiResponseBuilder.error("Retry failed to reschedule", 500));
+			}
 
 			Map<String, Object> data = new HashMap<>();
 			data.put("workflowId", workflowId);
 			data.put("newStatus", "RUNNING");
 
-			return ResponseEntity.ok(ApiResponseBuilder.success(
-				"Workflow retry initiated successfully",
-				data
-			));
+			return ResponseEntity.ok(ApiResponseBuilder.success("Workflow retry initiated successfully", data));
 
 		}
 		catch(Exception e)
 		{
-			return ResponseEntity.badRequest().body(ApiResponseBuilder.error(
-				"Error retrying workflow: " + e.getMessage(),
-				400
-			));
+			return ResponseEntity.badRequest().body(ApiResponseBuilder.error("Error retrying workflow: " + e.getMessage(), 400));
 		}
 	}
 
@@ -592,6 +523,17 @@ public class BuildWorkflowController
 		private boolean isMigrationRequired;
 		private boolean isDestructiveChange;
 		private String migrationLabel;
+		private Map<String, ProductBuildOptions> productOptions;
+
+		public Map<String, ProductBuildOptions> getProductOptions()
+		{
+			return productOptions != null ? productOptions : java.util.Collections.emptyMap();
+		}
+
+		public void setProductOptions(Map<String, ProductBuildOptions> productOptions)
+		{
+			this.productOptions = productOptions;
+		}
 
 		public Set<String> getProductNames()
 		{

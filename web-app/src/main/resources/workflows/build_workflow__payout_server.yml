@@ -1,0 +1,93 @@
+name: BuildWorkflow__payout_server
+initial_state: BUILD_INITIATION
+
+# Payout flow (linear, product-specific — no shared config lookups):
+#   BUILD → MILESTONE → MIGRATION_GATE_CSEZ → SD_CSEZ → MIGRATION_GATE_LOCAL → SD_LOCAL
+#   → MOVE_TO_PRE_GATE → SD_PRE → MOVE_TO_IN_GATE → SD_IN_BUILD_UPLOAD → NEXT_PRODUCT.
+#
+# Non-server products in the same monitor (pay_banks, payout_common, …) run milestone →
+# CHANNEL_MAPPING (or MILESTONE_SKIPPED) → NEXT_PRODUCT.
+
+steps:
+  BUILD_INITIATION:       { action: buildInitiationStep }
+  BUILD_IN_PROGRESS:      { action: buildInProgressStep }
+  BUILD_COMPLETED:        { action: buildCompletedStep }
+  MILESTONE_CREATION:     { action: milestoneCreationStep }
+  CHANNEL_MAPPING:        { action: channelMappingStep }
+
+  MOVE_TO_CSEZ_GATE:      { action: moveToCsezGateStep }
+  MIGRATION_GATE_CSEZ:    { action: migrationCsezGateStep }
+  MIGRATION_GATE_LOCAL:   { action: migrationLocalGateStep }
+  MIGRATION_GATE_PRE:     { action: migrationPreGateStep }
+
+  MIGRATION_INIT_CSEZ:    { action: migrationCsezInitStep }
+  MIGRATION_INIT_LOCAL:   { action: migrationLocalInitStep }
+  MIGRATION_INIT_PRE:     { action: migrationPreInitStep }
+  MIGRATION_POLL_CSEZ:    { action: migrationCsezPollStep }
+  MIGRATION_POLL_LOCAL:   { action: migrationLocalPollStep }
+  MIGRATION_POLL_PRE:     { action: migrationPrePollStep }
+
+  SD_CSEZ_BUILD_UPDATE:   { action: SDCsezBuildUpdateStep }
+  SD_LOCAL_BUILD_UPDATE:  { action: SDLocalBuildUpdateStep }
+  SD_PRE_BUILD_UPDATE:    { action: SDPreBuildUpdateStep }
+  SD_IN_BUILD_UPLOAD:     { action: SDINBuildUploadStep }
+
+  MOVE_TO_PRE_GATE:       { action: moveToPreGateStep }
+  MOVE_TO_IN_GATE:        { action: moveToInGateStep }
+
+  NEXT_PRODUCT:           { action: nextProductStep }
+  WORKFLOW_COMPLETED:     { action: workflowCompletedStep }
+
+transitions:
+  # --- Build ---
+  - { from: BUILD_INITIATION,  event: BUILD_STARTED,       to: BUILD_IN_PROGRESS }
+  - { from: BUILD_IN_PROGRESS, event: BUILD_STATUS_CHECK,  to: BUILD_IN_PROGRESS }
+  - { from: BUILD_IN_PROGRESS, event: BUILD_COMPLETED,     to: BUILD_COMPLETED }
+  - { from: BUILD_COMPLETED,   event: MILESTONE_CREATION,  to: MILESTONE_CREATION }
+  - { from: BUILD_COMPLETED,   event: SD_PRE_BUILD_UPDATE, to: MIGRATION_GATE_PRE }   # patch build enters at PRE
+
+  # --- Milestone branch ---
+  - { from: MILESTONE_CREATION, event: MILESTONE_CREATED,  to: MOVE_TO_CSEZ_GATE }    # server product → ask user
+  - { from: MILESTONE_CREATION, event: CHANNEL_MAPPING,    to: CHANNEL_MAPPING }      # non-server + channel mapping
+  - { from: MILESTONE_CREATION, event: MILESTONE_SKIPPED,  to: NEXT_PRODUCT }         # non-server + no channel mapping
+  - { from: MILESTONE_CREATION, event: NEXT_PRODUCT,       to: NEXT_PRODUCT }
+  - { from: CHANNEL_MAPPING,    event: NEXT_PRODUCT,       to: NEXT_PRODUCT }
+
+  # --- CSEZ gate (user-driven) ---
+  - { from: MOVE_TO_CSEZ_GATE,   event: MOVE_TO_CSEZ_APPROVED, to: MIGRATION_GATE_CSEZ }
+  - { from: MOVE_TO_CSEZ_GATE,   event: SKIP_CSEZ,             to: SD_LOCAL_BUILD_UPDATE }
+
+  # --- CSEZ ---
+  - { from: MIGRATION_GATE_CSEZ,  event: SD_CSEZ_BUILD_UPDATE, to: SD_CSEZ_BUILD_UPDATE }
+  - { from: MIGRATION_GATE_CSEZ,  event: INITIATE_MIGRATION,   to: MIGRATION_INIT_CSEZ }
+  - { from: MIGRATION_INIT_CSEZ,  event: CONTINUE_MIGRATION,   to: MIGRATION_POLL_CSEZ }
+  - { from: MIGRATION_INIT_CSEZ,  event: ABORT_MIGRATION,      to: MIGRATION_POLL_CSEZ }
+  - { from: MIGRATION_POLL_CSEZ,  event: SD_CSEZ_BUILD_UPDATE, to: SD_CSEZ_BUILD_UPDATE }
+  - { from: SD_CSEZ_BUILD_UPDATE, event: SD_CSEZ_COMPLETED,    to: MIGRATION_GATE_LOCAL }
+
+  # --- LOCAL ---
+  - { from: MIGRATION_GATE_LOCAL,  event: SD_LOCAL_BUILD_UPDATE, to: SD_LOCAL_BUILD_UPDATE }
+  - { from: MIGRATION_GATE_LOCAL,  event: INITIATE_MIGRATION,    to: MIGRATION_INIT_LOCAL }
+  - { from: MIGRATION_INIT_LOCAL,  event: CONTINUE_MIGRATION,    to: MIGRATION_POLL_LOCAL }
+  - { from: MIGRATION_INIT_LOCAL,  event: ABORT_MIGRATION,       to: MIGRATION_POLL_LOCAL }
+  - { from: MIGRATION_POLL_LOCAL,  event: SD_LOCAL_BUILD_UPDATE, to: SD_LOCAL_BUILD_UPDATE }
+  - { from: SD_LOCAL_BUILD_UPDATE, event: SD_LOCAL_COMPLETED,    to: MOVE_TO_PRE_GATE }
+
+  # --- Move to Pre + Pre build ---
+  # MoveToPreGateStep looks up "MOVE_TO_PRE_APPROVED" in the YAML and pre-stages MIGRATION_GATE_PRE
+  # before pausing; the engine jumps directly there on /resume.
+  - { from: MOVE_TO_PRE_GATE,    event: MOVE_TO_PRE_APPROVED, to: MIGRATION_GATE_PRE }
+  - { from: MIGRATION_GATE_PRE,  event: SD_PRE_BUILD_UPDATE,  to: SD_PRE_BUILD_UPDATE }
+  - { from: MIGRATION_GATE_PRE,  event: INITIATE_MIGRATION,   to: MIGRATION_INIT_PRE }
+  - { from: MIGRATION_INIT_PRE,  event: CONTINUE_MIGRATION,   to: MIGRATION_POLL_PRE }
+  - { from: MIGRATION_INIT_PRE,  event: ABORT_MIGRATION,      to: MIGRATION_POLL_PRE }
+  - { from: MIGRATION_POLL_PRE,  event: SD_PRE_BUILD_UPDATE,  to: SD_PRE_BUILD_UPDATE }
+  - { from: SD_PRE_BUILD_UPDATE, event: SD_PRE_COMPLETED,     to: MOVE_TO_IN_GATE }
+
+  # --- Move to IN + final upload ---
+  - { from: MOVE_TO_IN_GATE,     event: MOVE_TO_IN_APPROVED,  to: SD_IN_BUILD_UPLOAD }
+  - { from: SD_IN_BUILD_UPLOAD,  event: WORKFLOW_COMPLETED,   to: WORKFLOW_COMPLETED, terminal: true }
+
+  # --- Next product iteration / terminate ---
+  - { from: NEXT_PRODUCT, event: BUILD_STARTED,      to: BUILD_INITIATION }
+  - { from: NEXT_PRODUCT, event: WORKFLOW_COMPLETED, to: WORKFLOW_COMPLETED, terminal: true }

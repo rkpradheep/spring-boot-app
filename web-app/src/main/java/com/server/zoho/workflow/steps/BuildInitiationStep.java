@@ -10,6 +10,7 @@ import com.server.zoho.service.BuildProductService;
 import com.server.framework.workflow.model.WorkflowEvent;
 import com.server.framework.workflow.model.WorkflowInstance;
 import com.server.zoho.workflow.model.BuildEventType;
+import com.server.zoho.workflow.model.ProductBuildOptions;
 import com.server.framework.workflow.definition.WorkFlowCommonEventType;
 
 import org.apache.commons.lang3.StringUtils;
@@ -43,7 +44,7 @@ public class BuildInitiationStep extends WorkflowStep
 	@Override
 	public String getFailureEventName()
 	{
-		return BuildEventType.BUILD_FAILED.getValue();
+		return WorkFlowCommonEventType.WORKFLOW_FAILED.getValue();
 	}
 
 	@Override
@@ -60,7 +61,9 @@ public class BuildInitiationStep extends WorkflowStep
 
 		try
 		{
-			BuildResponse response = integService.initiateBuild(productName, Boolean.TRUE.equals(context.get("isPatchBuild")), (String)context.get("branchName"));
+			ProductBuildOptions options = ProductBuildOptions.fromContext(context, productName);
+			String branch = StringUtils.defaultIfBlank(options.getBranchName(), (String) context.get("branchName"));
+			BuildResponse response = integService.initiateBuild(productName, Boolean.TRUE.equals(context.get("isPatchBuild")), branch);
 
 			if(response.isSuccess() && response.getBuildLogId() != null)
 			{
@@ -81,13 +84,17 @@ public class BuildInitiationStep extends WorkflowStep
 			{
 				String message = "*[ " + productName + " ]* Build Failed";
 				ZohoService.sendRetryBuildWorkflowMessage(context, message);
-				return new WorkflowEvent(BuildEventType.BUILD_FAILED, Map.of("error", response.getMessage()));
+				Long productId = (Long) context.get("productId");
+				buildProductService.getById(productId).ifPresent(p -> buildProductService.markBuildFailed(p, "BUILD_FAILED", response.getMessage()));
+				return new WorkflowEvent(WorkFlowCommonEventType.WORKFLOW_FAILED, Map.of("error", response.getMessage()));
 			}
 		}
 		catch(Exception e)
 		{
 			ZohoService.sendRetryBuildWorkflowMessage(context, "*[ " + productName + " ]* Build Failed");
-			return new WorkflowEvent(BuildEventType.BUILD_FAILED, Map.of("error", "Failed to start build: " + e.getMessage()));
+			Long productId = (Long) context.get("productId");
+			buildProductService.getById(productId).ifPresent(p -> buildProductService.markBuildFailed(p, "BUILD_FAILED", e.getMessage()));
+			return new WorkflowEvent(WorkFlowCommonEventType.WORKFLOW_FAILED, Map.of("error", "Failed to start build: " + e.getMessage()));
 		}
 	}
 

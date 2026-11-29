@@ -82,9 +82,31 @@ public class IntegService
 		return ((Map<String, ProductConfig>) ZohoService.getMetaConfig("PRODUCT_CONFIGS")).get(productName);
 	}
 
+	/**
+	 * Picks the workflow for a monitor by looking at the behavior.workflow_name of any product in it.
+	 * Non-server products don't have a workflow_name — the server product's wins. If no product in the
+	 * monitor declares one (e.g. the user built only non-server products from the payout group), fall
+	 * back to the payout workflow: the non-server milestone + channel-mapping path is identical across
+	 * workflows, so the choice is cosmetic in that case.
+	 */
+	private String resolveWorkflowName(Long monitorId)
+	{
+		return buildProductService.getProductsForMonitor(monitorId).stream()
+			.map(BuildProductEntity::getProductName)
+			.map(IntegService::getProductConfig)
+			.filter(java.util.Objects::nonNull)
+			.map(ProductConfig::getBehavior)
+			.filter(java.util.Objects::nonNull)
+			.map(com.server.zoho.product.BehaviorConfig::getWorkflowName)
+			.filter(StringUtils::isNotBlank)
+			.findFirst()
+			.orElse("BuildWorkflow__payout_server");
+	}
+
 	public static String getTodayBuildOwnerEmail(String serverRepoName)
 	{
-		if(StringUtils.contains(serverRepoName, "tpap_server"))
+		ProductConfig product = getProductConfig(serverRepoName);
+		if(product == null || product.getBehavior() == null || !product.getBehavior().isHasBuildOwnerRotation())
 		{
 			return null;
 		}
@@ -161,8 +183,9 @@ public class IntegService
 			ProductConfig config = productConfigMap.get(productName);
 			String productId = config.getId();
 			String userNames = "pradheep.rkd";
+			String resolvedBranch = StringUtils.isNotBlank(branchName) ? branchName : config.getBranch();
 
-			BuildRequest buildRequest = createBuildRequest(config.getBranch(), productId, userNames);
+			BuildRequest buildRequest = createBuildRequest(resolvedBranch, productId, userNames);
 			return callBuildApi(buildRequest);
 
 		}
@@ -205,6 +228,13 @@ public class IntegService
 				}
 			};
 
+			Map<String, Map<String, Object>> optionsForContext = new HashMap<>();
+			for(Map.Entry<String, com.server.zoho.workflow.model.ProductBuildOptions> e : request.getProductOptions().entrySet())
+			{
+				optionsForContext.put(e.getKey(), e.getValue().toMap());
+			}
+			context.put(com.server.zoho.workflow.model.ProductBuildOptions.CONTEXT_KEY, optionsForContext);
+
 			Optional<String> serverRepoOptional = qualifiedProducts.stream().filter(productName -> productName.endsWith("_server")).findFirst();
 			if(serverRepoOptional.isPresent())
 			{
@@ -213,8 +243,19 @@ public class IntegService
 
 				context.put("serverProductName", serverRepoName);
 
-				String masterBuildKey = serverRepoName.concat("_").concat(dateString);
-				context.put("masterBuildKey", masterBuildKey);
+				// Resolve the effective branch for the server repo (per-build override, else product config default).
+				com.server.zoho.workflow.model.ProductBuildOptions serverRepoOptions = request.getProductOptions().get(serverRepoName);
+				String serverBranch = (serverRepoOptions != null && StringUtils.isNotBlank(serverRepoOptions.getBranchName()))
+					? serverRepoOptions.getBranchName()
+					: getProductConfig(serverRepoName).getBranch();
+				boolean isMasterBranch = "master".equalsIgnoreCase(serverBranch);
+
+				if(!isMasterBranch)
+				{
+					// Reframe the thread title + top-line text for non-master branch builds.
+					dateString = DateUtil.getFormattedCurrentTime("'Branch Build (" + serverBranch + ")' dd MMMM yyyy").toUpperCase();
+					message = dateString + " (" + monitor.getId() + ")";
+				}
 
 				String initiatorEmail = ZohoService.getCurrentUserEmail();
 				String initiatorMessage = StringUtils.equals(initiatorEmail, "SCHEDULER") ? initiatorEmail : "{@" + initiatorEmail + "}";
@@ -229,45 +270,80 @@ public class IntegService
 				String buildOwnerEmail = IntegService.getTodayBuildOwnerEmail(serverRepoName);
 				String buildOwnerMessage = StringUtils.isNotEmpty(buildOwnerEmail) ? "\n\nBuild Owner : {@" + buildOwnerEmail + "}" : StringUtils.EMPTY;
 
-				Optional<String> masterBuildOptional = configurationService.getValue(masterBuildKey);
-				if(masterBuildOptional.isPresent())
+				if(isMasterBranch)
 				{
-					LOGGER.info("Master build already taken. key: " + masterBuildKey + " with ID: " + masterBuildOptional.get());
-					Optional<WorkflowInstance> workflowInstanceOptional = workflowEngine.getInstance(masterBuildOptional.get());
+					String masterBuildKey = serverRepoName.concat("_").concat(dateString);
+					context.put("masterBuildKey", masterBuildKey);
 
-					WorkflowInstance workflowInstance = workflowInstanceOptional.get();
-					Map<String, Object> contextTemp = (Map<String, Object>) workflowInstance.getContext();
-					messageID = contextTemp.get("messageID").toString();
-					gitlabIssueID = contextTemp.get("gitlabIssueID").toString();
-
-					context.put("messageID", messageID);
-					context.put("gitlabIssueID", gitlabIssueID);
-
-					ZohoService.createOrSendMessageToThread(CommonService.getDefaultChannelUrl(), context, message, "BUGFIX BUILD" + metaMigrationMessage + initiatorMessage + "\n\n{@participants}");
-
-					Optional<BuildProductEntity> buildProductEntityOptional = buildProductService.getProductsForMonitor(Long.valueOf(masterBuildOptional.get())).stream().filter(buildProductEntity -> StringUtils.equals(buildProductEntity.getProductName(), serverRepoName)).findFirst();
-					if(buildProductEntityOptional.isPresent())
+					Optional<String> masterBuildOptional = configurationService.getValue(masterBuildKey);
+					if(masterBuildOptional.isPresent())
 					{
-						previousBuildMilestone = buildProductEntityOptional.get().getMilestoneVersion();
+						LOGGER.info("Master build already taken. key: " + masterBuildKey + " with ID: " + masterBuildOptional.get());
+						Optional<WorkflowInstance> workflowInstanceOptional = workflowEngine.getInstance(masterBuildOptional.get());
+
+						WorkflowInstance workflowInstance = workflowInstanceOptional.get();
+						Map<String, Object> contextTemp = (Map<String, Object>) workflowInstance.getContext();
+						messageID = contextTemp.get("messageID").toString();
+						gitlabIssueID = contextTemp.get("gitlabIssueID").toString();
+
+						context.put("messageID", messageID);
+						context.put("gitlabIssueID", gitlabIssueID);
+
+						ZohoService.createOrSendMessageToThread(CommonService.getDefaultChannelUrl(), context, message, "BUGFIX BUILD" + metaMigrationMessage + initiatorMessage + "\n\n{@participants}");
+
+						Optional<BuildProductEntity> buildProductEntityOptional = buildProductService.getProductsForMonitor(Long.valueOf(masterBuildOptional.get())).stream().filter(buildProductEntity -> StringUtils.equals(buildProductEntity.getProductName(), serverRepoName)).findFirst();
+						if(buildProductEntityOptional.isPresent())
+						{
+							previousBuildMilestone = buildProductEntityOptional.get().getMilestoneVersion();
+						}
+					}
+					else
+					{
+						String appName = "\n\nApp Name : " + (serverRepoOptional.get().equals("payout_server") ? "PAYOUT" : "TPAP");
+						messageID = ZohoService.postMessageToChannel(CommonService.getDefaultChannelUrl(), message + appName + metaMigrationMessage + initiatorMessage + buildOwnerMessage + "\n\n{@participants}");
+						context.put("messageID", messageID);
+
+						gitlabIssueID = ZohoService.createIssue(serverRepoOptional.get(), message);
+						if(StringUtils.isNotEmpty(gitlabIssueID))
+						{
+							context.put("gitlabIssueID", gitlabIssueID);
+							ZohoService.createOrSendMessageToThread(CommonService.getDefaultChannelUrl(), messageID, null, null, message, "[GITLAB ISSUE CREATED](https://zpaygit.csez.zohocorpin.com/zohopay/" + serverRepoOptional.get() + "/-/issues/" + gitlabIssueID + ")");
+						}
+
+						configurationService.setValue(masterBuildKey, monitor.getId().toString(), DateUtil.getCurrentTimeInMillis() + DateUtil.ONE_DAY_IN_MILLISECOND);
 					}
 				}
 				else
 				{
-					String appName = "\n\nApp Name : " + (serverRepoOptional.get().equals("payout_server") ? "PAYOUT" : "TPAP");
-					messageID = ZohoService.postMessageToChannel(CommonService.getDefaultChannelUrl(), message + appName + metaMigrationMessage + initiatorMessage + buildOwnerMessage + "\n\n{@participants}");
-					context.put("messageID", messageID);
+					// Branch build: always new monitor; reuse Cliq thread for same (server repo, branch, date).
+					String branchDate = DateUtil.getFormattedCurrentTime("dd-MMM-yyyy").toUpperCase();
+					String branchBuildKey = "branch_build_" + serverRepoName + "_" + branchDate;
+					context.put("branchBuildKey", branchBuildKey);
 
-					gitlabIssueID = ZohoService.createIssue(serverRepoOptional.get(), message);
-
-					if(StringUtils.isNotEmpty(gitlabIssueID))
+					Optional<String> existingMessageId = configurationService.getValue(branchBuildKey);
+					if(existingMessageId.isPresent())
 					{
-						context.put("gitlabIssueID", gitlabIssueID);
-						ZohoService.createOrSendMessageToThread(CommonService.getDefaultChannelUrl(), messageID, null, null, message, "[GITLAB ISSUE CREATED](https://zpaygit.csez.zohocorpin.com/zohopay/" + serverRepoOptional.get() + "/-/issues/" + gitlabIssueID + ")");
+						messageID = existingMessageId.get();
+						context.put("messageID", messageID);
+						LOGGER.info("Branch build thread already exists. key: " + branchBuildKey + " messageID: " + messageID);
+						ZohoService.createOrSendMessageToThread(CommonService.getDefaultChannelUrl(), context, message, "ADDITIONAL BRANCH BUILD" + metaMigrationMessage + initiatorMessage + "\n\n{@participants}");
 					}
-
-					configurationService.setValue(masterBuildKey, monitor.getId().toString(), DateUtil.getCurrentTimeInMillis() + DateUtil.ONE_DAY_IN_MILLISECOND);
+					else
+					{
+						String appName = "\n\nApp Name : " + (serverRepoOptional.get().equals("payout_server") ? "PAYOUT" : "TPAP");
+						messageID = ZohoService.postMessageToChannel(CommonService.getDefaultChannelUrl(), message + appName + metaMigrationMessage + initiatorMessage + "\n\n{@participants}");
+						context.put("messageID", messageID);
+						configurationService.setValue(branchBuildKey, messageID, DateUtil.getCurrentTimeInMillis() + DateUtil.ONE_DAY_IN_MILLISECOND);
+						LOGGER.info("Branch build thread created. key: " + branchBuildKey + " messageID: " + messageID);
+					}
+					LOGGER.info("Skipping GitLab issue creation for non-master branch build (" + serverBranch + ")");
 				}
-				if(StringUtils.isNotEmpty(previousBuildMilestone))
+
+				if(!isMasterBranch)
+				{
+					LOGGER.info("Skipping changeset generation for non-master branch build (" + serverBranch + ")");
+				}
+				else if(StringUtils.isNotEmpty(previousBuildMilestone))
 				{
 					String buildRUL = ZohoService.getBuildURLForMilestone(serverRepoName, previousBuildMilestone);
 					JSONObject changesets = serverRepoOptional.get().equals("payout_server") ? ZohoService.generatePayoutChangSetsForURL(buildRUL) : ZohoService.generateZPayTPAPChangSetsForURL(buildRUL);
@@ -283,7 +359,8 @@ public class IntegService
 			ZohoService.createOrSendMessageToThread(CommonService.getDefaultChannelUrl(), context, message, "Products qualified for build : \n\n" + String.join("\n\n", qualifiedProducts));
 
 			String referenceID = monitor.getId().toString();
-			workflowEngine.scheduleWorkflow("BuildWorkflow", referenceID, context, ZohoService.getCurrentUserEmail());
+			String workflowName = resolveWorkflowName(monitor.getId());
+			workflowEngine.scheduleWorkflow(workflowName, referenceID, context, ZohoService.getCurrentUserEmail());
 
 			LOGGER.info("Scheduled workflow instance:  for monitor: " + monitor.getId() + " and product: " + firstProduct.getProductName());
 

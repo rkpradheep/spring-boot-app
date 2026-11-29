@@ -1,186 +1,27 @@
 package com.server.zoho.workflow.steps;
 
-import java.util.Map;
-import java.util.logging.Level;
-import java.util.logging.Logger;
-
-import org.apache.commons.lang.StringUtils;
-import org.json.JSONObject;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.stereotype.Component;
-import org.springframework.web.client.RestTemplate;
-
-import com.server.framework.common.AppContextHolder;
-import com.server.framework.common.CommonService;
-import com.server.framework.common.DateUtil;
-import com.server.framework.job.TaskEnum;
-import com.server.framework.service.JobService;
-import com.server.framework.workflow.definition.WorkflowStep;
-import com.server.zoho.IntegService;
-import com.server.zoho.ZohoService;
-import com.server.zoho.service.BuildMonitorService;
+import com.server.zoho.ProductConfig;
 import com.server.zoho.service.BuildProductService;
-import com.server.framework.workflow.model.WorkflowEvent;
-import com.server.framework.workflow.model.WorkflowInstance;
-import com.server.framework.workflow.model.WorkflowStatus;
-import com.server.framework.workflow.definition.WorkFlowCommonEventType;
 import com.server.zoho.workflow.model.BuildEventType;
 
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Component;
+
 @Component
-public class SDCsezBuildUpdateStep extends WorkflowStep
+public class SDCsezBuildUpdateStep extends SDBuildAndPollStepBase
 {
-	@Autowired
-	private BuildMonitorService buildMonitorService;
+	@Autowired private BuildProductService builds;
 
-	@Autowired
-	private BuildProductService buildProductService;
+	@Override protected String getRegionLabel() { return "CSEZ"; }
+	@Override protected String getDc(ProductConfig p) { return p.getRegion().getSezDc(); }
+	@Override protected String getSdRegion(ProductConfig p) { return "SEZ"; }
+	@Override protected String getBuildStage() { return "production"; }
 
-	@Autowired
-	private RestTemplate restTemplate;
+	@Override protected String getSuccessEvent(ProductConfig p) { return "SD_CSEZ_COMPLETED"; }
 
-	private static final Logger LOGGER = Logger.getLogger(SDCsezBuildUpdateStep.class.getName());
-
-	public SDCsezBuildUpdateStep() {
-		super();
-		setName("SD CSEZ Build Upload");
-		setDescription("Uploads the build to CSEZ");
-		setType(StepType.ACTION);
-		setTimeoutSeconds(10);
-		setMaxRetries(0);
-		setActionClass(this.getClass().getSimpleName());
-	}
-
-	@Override public WorkflowEvent execute(WorkflowInstance instance)
+	@Override
+	protected void markBuildInitiated(Long productId)
 	{
-		@SuppressWarnings("unchecked")
-		Map<String, Object> context = (Map<String, Object>) instance.getContext();
-		Long monitorId = (Long) context.get("monitorId");
-		Long productId = (Long) context.get("productId");
-		Boolean isBugFixBuild = (Boolean) context.get("isBugFixBuild");
-		Boolean isMigrationRequired = (Boolean) context.get("isMigrationRequired");
-		Boolean isInvokedFromResumeFlow = (Boolean) context.get("isInvokedFromResumeFlow");
-
-		String milestoneVersion = instance.getVariable("milestoneVersion");
-		String productName = instance.getVariable("productName");
-
-		try
-		{
-			if(StringUtils.equals("tpap_server", productName))
-			{
-				return new WorkflowEvent(BuildEventType.SD_LOCAL_BUILD_UPDATE, Map.of("message", "SD csez build upload completed"));
-			}
-
-			context.put("isInvokedFromResumeFlow", false);
-
-			if(Boolean.TRUE.equals(isMigrationRequired) && !Boolean.TRUE.equals(isInvokedFromResumeFlow))
-			{
-				context.put("buildStage", "SEZ");
-
-				LOGGER.info("Migration required. Suspending workflow at SD CSEZ Build Update for monitorId: " + monitorId);
-				ZohoService.createOrSendMessageToThread(CommonService.getDefaultChannelUrl(), context, "MASTER BUILD", "Workflow suspended for migration before SD CSEZ build update. Resume the workflow after migration is completed.");
-
-				String initiateMigration = "[Initiate Meta Migration]($1)";
-
-				JSONObject reference = new JSONObject()
-					.put("type", "button")
-					.put("object", new JSONObject()
-						.put("label", "Initiate Migration")
-						.put("action", new JSONObject()
-							.put("type", "invoke.function")
-							.put("data", new JSONObject().put("name", "initiatemetamigration")))
-						.put("arguments", new JSONObject()
-							.put("key", "initiateamigration")
-							.put("value", monitorId + "|" + productName)
-							.put("type", "+")
-						));
-
-				JSONObject references = new JSONObject().put("1", reference);
-				ZohoService.createOrSendMessageToThread(CommonService.getDefaultChannelUrl(), (String) context.get("messageID"), null, null,  "MASTER BUILD", initiateMigration, references);
-
-				String resumeWorkflow = "[Resume Workflow]($1)";
-
-				reference = new JSONObject()
-					.put("type", "button")
-					.put("object", new JSONObject()
-						.put("label", "Resume Workflow")
-						.put("action", new JSONObject()
-							.put("type", "invoke.function")
-							.put("data", new JSONObject().put("name", "resumebuildworkflow")))
-						.put("arguments", new JSONObject()
-							.put("key", "resumeworkflow")
-							.put("value", monitorId + "")
-							.put("type", "+")
-						));
-
-				references = new JSONObject().put("1", reference);
-				ZohoService.createOrSendMessageToThread(CommonService.getDefaultChannelUrl(), (String) context.get("messageID"), null, null,  "MASTER BUILD", resumeWorkflow, references);
-
-				instance.setStatus(WorkflowStatus.SUSPENDED);
-				instance.setLastUpdateTime(System.currentTimeMillis());
-				return null;
-			}
-
-			LOGGER.info("Preparing SD Build Update for monitorId: " + monitorId + ", milestoneVersion: " + milestoneVersion + ", productName: " + productName);
-
-			String commentMessageFormat = Boolean.TRUE.equals(isBugFixBuild) ? "'Master Bugfix Build' dd MMMM yyyy" : "'Master Build' dd MMMM yyyy";
-			String comments = DateUtil.getFormattedCurrentTime(commentMessageFormat).toUpperCase();
-			String response = ZohoService.uploadBuild(productName, milestoneVersion, "CSEZ", "SEZ", comments);
-			LOGGER.info("SD Build Update Response CSEZ : " + response);
-
-			JSONObject responseJSON = new JSONObject(response);
-			boolean isCSEZBuildSuccessful = responseJSON.optString("code", "").equals("SUCCESS");
-			String csezBuildMessage = responseJSON.getString("message");
-
-			if(isCSEZBuildSuccessful)
-			{
-				String buildId = responseJSON.getJSONArray("details").getJSONObject(0).get("build_id") + "";
-
-				String initiatorMessage = "\n\nInitiated By : SCHEDULER";
-				ZohoService.createOrSendMessageToThread(CommonService.getDefaultChannelUrl(), context, "MASTER BUILD", "Build update initiated successfully for CSEZ ( " + milestoneVersion + " )" + initiatorMessage);
-
-				JSONObject data = new JSONObject()
-					.put("message_id", context.get("messageID"))
-					.put("gitlab_issue_id", context.get("gitlabIssueID"))
-					.put("server_repo_name", context.get("serverProductName"))
-					.put("monitor_id", monitorId + "")
-					.put("product_id", productId + "")
-					.put("build_id", buildId);
-
-				AppContextHolder.getBean(JobService.class).scheduleJob(TaskEnum.SD_STATUS_POLL_TASK.getTaskName(), data.toString(), DateUtil.ONE_MINUTE_IN_MILLISECOND);
-
-				buildProductService.getById(productId).ifPresent(buildProductService::markSDCSEZBuildUpdateInitiated);
-				LOGGER.info("SD Build Update Successful for monitorId: " + monitorId + ", milestoneVersion: " + milestoneVersion);
-				return new WorkflowEvent(BuildEventType.SD_LOCAL_BUILD_UPDATE, Map.of("message", "SD csez build upload completed"));
-			}
-			else
-			{
-				ZohoService.sendRetryBuildWorkflowMessage(context, "Build update to CSEZ Failed ( " + milestoneVersion + " )" + " : " + csezBuildMessage);
-
-				String buildOwnerEmail = IntegService.getTodayBuildOwnerEmail((String) context.get("serverProductName"));
-				if(StringUtils.isNotEmpty(buildOwnerEmail))
-				{
-					ZohoService.createOrSendMessageToThread(CommonService.getDefaultChannelUrl(), context, "MASTER BUILD", "Build Owner {@" + buildOwnerEmail + "} , Please take it from here.", false);
-				}
-
-				LOGGER.severe("SD Build Update Failed: " + "CSEZ Message : " + csezBuildMessage);
-				buildProductService.getById(productId).ifPresent(buildProductEntity -> buildProductService.markSDCSEZBuildUpdateFailed(buildProductEntity, csezBuildMessage));
-				return new WorkflowEvent(WorkFlowCommonEventType.WORKFLOW_FAILED, Map.of("error", "SD Build Update Failed: " + "CSEZ Message : " + csezBuildMessage));
-			}
-		}
-		catch(Exception e)
-		{
-			ZohoService.sendRetryBuildWorkflowMessage(context, "Build update to CSEZ Failed ( " + milestoneVersion + " )");
-
-			String buildOwnerEmail = IntegService.getTodayBuildOwnerEmail((String) context.get("serverProductName"));
-			if(StringUtils.isNotEmpty(buildOwnerEmail))
-			{
-				ZohoService.createOrSendMessageToThread(CommonService.getDefaultChannelUrl(), context, "MASTER BUILD", "Build Owner {@" + buildOwnerEmail + "} , Please take it from here.", false);
-			}
-
-			LOGGER.log(Level.SEVERE, "Error in SDBuildUploadStep execute", e);
-			buildProductService.getById(productId).ifPresent(buildProductEntity -> buildProductService.markSDCSEZBuildUpdateFailed(buildProductEntity, e.getMessage()));
-			return new WorkflowEvent(WorkFlowCommonEventType.WORKFLOW_FAILED, Map.of("error", e.getMessage()));
-		}
+		if(productId != null) builds.getById(productId).ifPresent(builds::markSDCSEZBuildUpdateInitiated);
 	}
-
 }

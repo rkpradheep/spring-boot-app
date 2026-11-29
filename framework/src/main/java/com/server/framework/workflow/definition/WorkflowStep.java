@@ -31,6 +31,16 @@ public abstract class WorkflowStep
 
 	public abstract WorkflowEvent execute(WorkflowInstance instance);
 
+	/**
+	 * Called by {@link com.server.framework.workflow.WorkflowEngine#retryWorkflow} right before
+	 * rescheduling a FAILED instance. Default is no-op. Override to clean transient context
+	 * (e.g. clear a stale build id) or to rewind by mutating {@code instance.currentState}
+	 * so the retry starts from the initiating state rather than the polling state.
+	 */
+	public void onRetry(WorkflowInstance instance)
+	{
+	}
+
 	public String getFailureEventName()
 	{
 		return WorkFlowCommonEventType.WORKFLOW_FAILED.getValue();

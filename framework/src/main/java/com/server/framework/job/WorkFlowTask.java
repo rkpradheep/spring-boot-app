@@ -54,9 +54,10 @@ public class WorkFlowTask implements Task
 			return;
 		}
 
-		if(workflowInstance.get().getStatus() == WorkflowStatus.COMPLETED || workflowInstance.get().getStatus() == WorkflowStatus.FAILED)
+		WorkflowStatus status = workflowInstance.get().getStatus();
+		if(status != WorkflowStatus.RUNNING)
 		{
-			LOGGER.info("Workflow instance " + instanceId + " is already in terminal state: " + workflowInstance.get().getStatus());
+			LOGGER.info("Workflow instance " + instanceId + " is in non-runnable status: " + status + "; skipping execution");
 			return;
 		}
 

@@ -1,0 +1,87 @@
+name: BuildWorkflow__tpap_server
+initial_state: BUILD_INITIATION
+
+# TPAP flow (linear, product-specific — no shared config lookups). No PRE stage for tpap:
+#   BUILD → MILESTONE → MIGRATION_GATE_LOCAL → SD_LOCAL → MIGRATION_GATE_SANDBOX
+#   → MOVE_TO_SANDBOX_GATE → SD_SANDBOX → MOVE_TO_IN_GATE → MIGRATION_GATE_INZPAY
+#   → SD_IN_ZPAY_PRE (no-op) → SD_IN_PAY → NEXT_PRODUCT.
+# Each migration gate routes INITIATE_MIGRATION to its paired MIGRATION_INIT_&lt;stage&gt; state;
+# the init subclass declares the SD buildStage statically, so there's no ctx.buildStage magic.
+#
+# Non-server products in the same monitor (tpap_processor, tpap_bbps, …) run milestone →
+# CHANNEL_MAPPING (or MILESTONE_SKIPPED) → NEXT_PRODUCT.
+
+steps:
+  BUILD_INITIATION:       { action: buildInitiationStep }
+  BUILD_IN_PROGRESS:      { action: buildInProgressStep }
+  BUILD_COMPLETED:        { action: buildCompletedStep }
+  MILESTONE_CREATION:     { action: milestoneCreationStep }
+  CHANNEL_MAPPING:        { action: channelMappingStep }
+
+  MIGRATION_GATE_LOCAL:   { action: migrationLocalGateStep }
+  MIGRATION_GATE_SANDBOX: { action: migrationSandboxGateStep }
+  MIGRATION_GATE_INZPAY:  { action: migrationInzpayGateStep }
+
+  MIGRATION_INIT_LOCAL:   { action: migrationLocalInitStep }
+  MIGRATION_INIT_SANDBOX: { action: migrationSandboxInitStep }
+  MIGRATION_INIT_INZPAY:  { action: migrationInzpayInitStep }
+  MIGRATION_POLL_LOCAL:   { action: migrationLocalPollStep }
+  MIGRATION_POLL_SANDBOX: { action: migrationSandboxPollStep }
+  MIGRATION_POLL_INZPAY:  { action: migrationInzpayPollStep }
+
+  SD_LOCAL_BUILD_UPDATE:        { action: SDLocalBuildUpdateStep }
+  SD_SANDBOX_UPLOAD:            { action: SDSandboxUploadStep }
+  SD_IN_ZPAY_PRE_BUILD_UPLOAD:  { action: SDINZpayPreBuildUploadStep }
+  SD_IN_PAY_BUILD_UPLOAD:       { action: SDINPayBuildUploadStep }
+
+  MOVE_TO_SANDBOX_GATE:   { action: moveToSandboxGateStep }
+  MOVE_TO_IN_GATE:        { action: moveToInZpayGateStep }
+
+  NEXT_PRODUCT:           { action: nextProductStep }
+  WORKFLOW_COMPLETED:     { action: workflowCompletedStep }
+
+transitions:
+  # --- Build ---
+  - { from: BUILD_INITIATION,  event: BUILD_STARTED,       to: BUILD_IN_PROGRESS }
+  - { from: BUILD_IN_PROGRESS, event: BUILD_STATUS_CHECK,  to: BUILD_IN_PROGRESS }
+  - { from: BUILD_IN_PROGRESS, event: BUILD_COMPLETED,     to: BUILD_COMPLETED }
+  - { from: BUILD_COMPLETED,   event: MILESTONE_CREATION,  to: MILESTONE_CREATION }
+
+  # --- Milestone branch ---
+  - { from: MILESTONE_CREATION, event: MILESTONE_CREATED, to: MIGRATION_GATE_LOCAL }   # server product (tpap_server)
+  - { from: MILESTONE_CREATION, event: CHANNEL_MAPPING,   to: CHANNEL_MAPPING }        # non-server + channel mapping
+  - { from: MILESTONE_CREATION, event: MILESTONE_SKIPPED, to: NEXT_PRODUCT }           # non-server + no channel mapping
+  - { from: MILESTONE_CREATION, event: NEXT_PRODUCT,      to: NEXT_PRODUCT }
+  - { from: CHANNEL_MAPPING,    event: NEXT_PRODUCT,      to: NEXT_PRODUCT }
+
+  # --- LOCAL ---
+  - { from: MIGRATION_GATE_LOCAL,  event: SD_LOCAL_BUILD_UPDATE, to: SD_LOCAL_BUILD_UPDATE }
+  - { from: MIGRATION_GATE_LOCAL,  event: INITIATE_MIGRATION,    to: MIGRATION_INIT_LOCAL }
+  - { from: MIGRATION_INIT_LOCAL,  event: CONTINUE_MIGRATION,    to: MIGRATION_POLL_LOCAL }
+  - { from: MIGRATION_INIT_LOCAL,  event: ABORT_MIGRATION,       to: MIGRATION_POLL_LOCAL }
+  - { from: MIGRATION_POLL_LOCAL,  event: SD_LOCAL_BUILD_UPDATE, to: SD_LOCAL_BUILD_UPDATE }
+  - { from: SD_LOCAL_BUILD_UPDATE, event: SD_LOCAL_COMPLETED,    to: MIGRATION_GATE_SANDBOX }
+
+  # --- SANDBOX ---
+  - { from: MIGRATION_GATE_SANDBOX,  event: MOVE_TO_SANDBOX_READY, to: MOVE_TO_SANDBOX_GATE }
+  - { from: MIGRATION_GATE_SANDBOX,  event: INITIATE_MIGRATION,    to: MIGRATION_INIT_SANDBOX }
+  - { from: MIGRATION_INIT_SANDBOX,  event: CONTINUE_MIGRATION,    to: MIGRATION_POLL_SANDBOX }
+  - { from: MIGRATION_INIT_SANDBOX,  event: ABORT_MIGRATION,       to: MIGRATION_POLL_SANDBOX }
+  - { from: MIGRATION_POLL_SANDBOX,  event: MOVE_TO_SANDBOX_READY, to: MOVE_TO_SANDBOX_GATE }
+  - { from: MOVE_TO_SANDBOX_GATE,    event: MOVE_TO_SANDBOX_APPROVED, to: SD_SANDBOX_UPLOAD }
+  - { from: MOVE_TO_SANDBOX_GATE,    event: SKIP_SANDBOX,             to: MOVE_TO_IN_GATE }
+  - { from: SD_SANDBOX_UPLOAD,       event: SD_SANDBOX_COMPLETED,     to: MOVE_TO_IN_GATE }
+
+  # --- Move to IN + INZPAY migration + ZPay chain ---
+  - { from: MOVE_TO_IN_GATE,       event: MOVE_TO_IN_APPROVED,          to: MIGRATION_GATE_INZPAY }
+  - { from: MIGRATION_GATE_INZPAY, event: SD_IN_ZPAY_PRE_BUILD_UPLOAD,  to: SD_IN_ZPAY_PRE_BUILD_UPLOAD }
+  - { from: MIGRATION_GATE_INZPAY, event: INITIATE_MIGRATION,           to: MIGRATION_INIT_INZPAY }
+  - { from: MIGRATION_INIT_INZPAY, event: CONTINUE_MIGRATION,           to: MIGRATION_POLL_INZPAY }
+  - { from: MIGRATION_INIT_INZPAY, event: ABORT_MIGRATION,              to: MIGRATION_POLL_INZPAY }
+  - { from: MIGRATION_POLL_INZPAY, event: SD_IN_ZPAY_PRE_BUILD_UPLOAD,  to: SD_IN_ZPAY_PRE_BUILD_UPLOAD }
+  - { from: SD_IN_ZPAY_PRE_BUILD_UPLOAD, event: SD_IN_PAY_BUILD_UPLOAD, to: SD_IN_PAY_BUILD_UPLOAD }
+  - { from: SD_IN_PAY_BUILD_UPLOAD,      event: WORKFLOW_COMPLETED,     to: WORKFLOW_COMPLETED, terminal: true }
+
+  # --- Next product iteration / terminate ---
+  - { from: NEXT_PRODUCT, event: BUILD_STARTED,      to: BUILD_INITIATION }
+  - { from: NEXT_PRODUCT, event: WORKFLOW_COMPLETED, to: WORKFLOW_COMPLETED, terminal: true }

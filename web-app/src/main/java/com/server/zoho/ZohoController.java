@@ -41,7 +41,9 @@ import java.security.Signature;
 import java.security.spec.PKCS8EncodedKeySpec;
 import java.time.Duration;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -73,10 +75,8 @@ import com.server.framework.service.ConfigurationService;
 import com.server.framework.service.JobService;
 import com.server.framework.service.OAuthService;
 import com.server.framework.builder.ApiResponseBuilder;
-import com.server.framework.workflow.WorkflowEngine;
-import com.server.framework.workflow.model.WorkflowInstance;
-import com.server.framework.workflow.model.WorkflowStatus;
 import com.server.zoho.entity.BuildProductEntity;
+import com.server.zoho.product.ProductRegistry;
 import com.server.zoho.service.BuildProductService;
 
 @RestController
@@ -91,277 +91,13 @@ public class ZohoController
 	@Autowired
 	private BuildAutomationService buildAutomationService;
 
-	@Autowired
-	private WorkflowEngine workflowEngine;
-
 	private static final Logger LOGGER = Logger.getLogger(ZohoController.class.getName());
 
-	@PostMapping("/zoho/migration/confirm")
-	public ResponseEntity<Map<String, Object>> confirmMetaDataMigration(@RequestParam(name = "workflow_id") String workflowId, @RequestParam(name = "build_id") String buildId, @RequestParam(name = "is_abort") boolean isAbort)
-		throws Exception
-	{
-		Optional<WorkflowInstance> instanceOpt = workflowEngine.getInstance(workflowId);
-
-		if(!instanceOpt.isPresent())
-		{
-			return ResponseEntity.badRequest().body(ApiResponseBuilder.error(
-				"Workflow not found with ID: " + workflowId,
-				400
-			));
-		}
-
-		WorkflowInstance instance = instanceOpt.get();
-
-		if(instance.getStatus() != WorkflowStatus.SUSPENDED)
-		{
-			return ResponseEntity.badRequest().body(ApiResponseBuilder.error(
-				"Cannot do confirmation for a migration for workflow that is not suspended. Current status: " + instance.getStatus(),
-				400
-			));
-		}
-
-		Map<String, Object> context = (Map<String, Object>) instance.getContext();
-
-		String sdMigrationUrl = AppProperties.getProperty(isAbort ? "zoho.sd.isu.quit.migration.api.url" : "zoho.sd.isu.continue.migration.api.url");
-
-		HttpContext httpContext = new HttpContext(sdMigrationUrl, "GET");
-		httpContext.setHeader("Authorization", ZohoService.getSDAccessToken());
-		httpContext.setParam("build_id", buildId);
-
-		HttpResponse httpResponse = AppContextHolder.getBean(HttpService.class).makeNetworkCall(httpContext);
-		String sdResponse = httpResponse.getStringResponse();
-
-		LOGGER.info("SD Migration confirmation Response : " + sdResponse);
-
-		boolean isSuccessful;
-		String migrationUpdateMessage = "";
-		try
-		{
-			JSONObject responseJSON = new JSONObject(sdResponse);
-			isSuccessful = !responseJSON.getJSONObject("meta").getString("response").equals("failure");
-			JSONArray dataArray = responseJSON.optJSONArray("data");
-			migrationUpdateMessage = dataArray != null ? dataArray.getString(0) : null;
-		}
-		catch(Exception e) //workaround to sd migration confirmation api. Receiving html error but request is processed
-		{
-			isSuccessful = true;
-		}
-
-
-		String message = isAbort ? (isSuccessful ? "Migration aborted successfully" : "Migration abortion failed: " + migrationUpdateMessage) :
-			isSuccessful ? "Migration confirmed successfully" : "Migration confirmation failed: " + migrationUpdateMessage;
-
-		String initiatorMessage = "\n\nInitiated By : " +"{@" + ZohoService.getCurrentUserEmail() + "}";
-		ZohoService.createOrSendMessageToThread(CommonService.getDefaultChannelUrl(), context, "MASTER BUILD", message + initiatorMessage);
-		if(isSuccessful)
-		{
-			JSONObject data = new JSONObject()
-				.put("message_id", context.get("messageID"))
-				.put("gitlab_issue_id", context.get("gitlabIssueID"))
-				.put("server_repo_name", context.get("serverProductName"))
-				.put("monitor_id", workflowId)
-				.put("product_id", context.get("productId"))
-				.put("build_id", buildId);
-
-			AppContextHolder.getBean(JobService.class).scheduleJob(TaskEnum.SD_MIGRATION_STATUS_POLL_TASK.getTaskName(), data.toString(), DateUtil.ONE_MINUTE_IN_MILLISECOND);
-		}
-
-		Map<String, Object> response = isSuccessful ? ApiResponseBuilder.success(message, null) : ApiResponseBuilder.error(message, HttpStatus.BAD_REQUEST.value());
-		return ResponseEntity.ok(response);
-	}
-
-	@PostMapping("/zoho/migration/initiate")
-	public ResponseEntity<Map<String, Object>> initiateMetaMigration(@RequestParam(name = "product_name") String serverRepoName, @RequestParam(name = "workflow_id") String workflowId)
-		throws Exception
-	{
-		Optional<WorkflowInstance> instanceOpt = workflowEngine.getInstance(workflowId);
-
-		if(!instanceOpt.isPresent())
-		{
-			return ResponseEntity.badRequest().body(ApiResponseBuilder.error(
-				"Workflow not found with ID: " + workflowId,
-				400
-			));
-		}
-
-		WorkflowInstance instance = instanceOpt.get();
-
-		if(instance.getStatus() != WorkflowStatus.SUSPENDED)
-		{
-			return ResponseEntity.badRequest().body(ApiResponseBuilder.error(
-				"Cannot initiate a migration for workflow that is not suspended. Current status: " + instance.getStatus(),
-				400
-			));
-		}
-
-		Map<String, Object> context = (Map<String, Object>) instance.getContext();
-		String milestoneVersion = instance.getVariable("milestoneVersion");
-		Boolean isDestructiveChange = Boolean.TRUE.equals(context.get("isDestructiveChange"));
-		String migrationLabel = (String) context.get("migrationLabel");
-		String buildStage = (String) context.get("buildStage");
-
-		JSONObject buildOptions = new JSONObject()
-			.put("destructive_change", isDestructiveChange)
-			.put("add_migration", false)
-			.put("kill_query", false)
-			.put("is_threads_configurable", false)
-			.put("skip_migration_webhooks", false)
-			.put("migration_list", false)
-			.put("migration_class", "com.adventnet.sas.upgrade.isu.ISMDefaultUpgradeHandler")
-			.put("number_of_threads", 0)
-			.put("script_update_alone", false);
-
-		JSONArray notifyTo = new JSONArray().put("pradheep.rkd@zohocorp.com");
-
-		String sdBuildUpdateUrl = AppProperties.getProperty("zoho.sd.migration.api.url");
-		sdBuildUpdateUrl = StringUtils.contains(serverRepoName, "tpap_server") ? AppProperties.getProperty("zoho.zpaytpap.sd.migration.api.url") : sdBuildUpdateUrl;
-
-		String serviceName = "ZPayTPAP";
-		String productName =  buildStage.equals("CT") ? "ZPAYTPAP_MIGRATION" : "ZPAYTPAP";
-		if(StringUtils.equals(productName, "ZPAYTPAP"))
-		{
-			sdBuildUpdateUrl = sdBuildUpdateUrl.replace("ZPAYTPAP_MIGRATION", "ZPAYTPAP");
-		}
-
-		if(StringUtils.equals("payout_server", serverRepoName))
-		{
-			serviceName = "Payout";
-			productName = "PAYOUTMIGRATION_IN";
-		}
-
-		if(StringUtils.equals("tpap_server_sandbox", serverRepoName))
-		{
-			serviceName = "ZPaySandbox";
-			productName = "ZPAYSANDBOX";
-			sdBuildUpdateUrl =  AppProperties.getProperty("zoho.zpaytpap.sd.migration.api.url").replace("ZPayTPAP", "ZPaySandbox").replace("ZPAYTPAP_MIGRATION", "ZPAYSANDBOX");
-		}
-
-		String dc = buildStage.equals("CT") ? "CT1" : buildStage.equals("SEZ") ? "CSEZ" : StringUtils.contains(serverRepoName, "tpap_server") ? AppProperties.getProperty("zoho.zpayin.dc.main") : AppProperties.getProperty("zoho.in.dc.main");
-
-		String buildUrl = ZohoService.getBuildURLForMilestone(serverRepoName, milestoneVersion);
-		JSONObject sdBuildUpdatePayload = new JSONObject()
-			.put("service_name", serviceName)
-			.put("product_name", productName)
-			.put("data_center", dc)
-			.put("region", buildStage)
-			.put("deployment_mode", "live")
-			.put("build_stage", "production")
-			.put("build_url", buildUrl)
-			.put("build_options", buildOptions)
-			.put("notify_to", notifyTo)
-			.put("comment", migrationLabel)
-			.put("is_grid_edited", false)
-			.put("alternate_url", false)
-			.put("ro_sync_disabled", 0)
-			.put("mig_type", "0")
-			.put("run_as", "")
-			.put("migration_label", migrationLabel)
-			.put("url_upload", false)
-			.put("provision_type", "migration");
-
-		HttpHeaders headers = new HttpHeaders();
-		headers.set("Authorization", ZohoService.getSDAccessToken());
-		headers.setContentType(MediaType.APPLICATION_JSON);
-
-		HttpEntity<String> requestEntity = new HttpEntity<>(sdBuildUpdatePayload.toString(), headers);
-		String sdResponse = AppContextHolder.getBean(RestTemplate.class).postForObject(sdBuildUpdateUrl, requestEntity, String.class);
-
-		LOGGER.info("SD Migration Update Response : " + sdResponse);
-
-		JSONObject responseJSON = new JSONObject(sdResponse);
-		boolean isSuccessful = responseJSON.optString("code", "").equals("SUCCESS");
-		String migrationUpdateMessage = responseJSON.getString("message");
-
-		String message = isSuccessful ? "Migration initiated successfully" : "Migration initiation failed: " + migrationUpdateMessage;
-		Map<String, Object> response = isSuccessful ? ApiResponseBuilder.success(message, null) : ApiResponseBuilder.error(message, HttpStatus.BAD_REQUEST.value());
-
-		String initiatorMessage = "\n\nInitiated By : " +  "{@" + ZohoService.getCurrentUserEmail() + "}";
-		ZohoService.createOrSendMessageToThread(CommonService.getDefaultChannelUrl(), context, "MASTER BUILD", message + initiatorMessage);
-
-		if(isSuccessful)
-		{
-			try
-			{
-				Thread.sleep(DateUtil.ONE_MINUTE_IN_MILLISECOND);
-			}
-			catch(InterruptedException e)
-			{
-				LOGGER.warning("Sleep interrupted");
-			}
-
-			int maxAttempts = 6;
-			int currentAttempt = 0;
-
-			String buildId = responseJSON.getJSONArray("details").getJSONObject(0).get("build_id") + "";
-
-			while(currentAttempt < maxAttempts)
-			{
-				currentAttempt++;
-
-				String sdISUFileContentFetch = AppProperties.getProperty("zoho.sd.isu.filecontent.api.url");
-				HttpContext httpContext = new HttpContext(sdISUFileContentFetch, "GET");
-				httpContext.setHeader("Authorization", ZohoService.getSDAccessToken());
-				httpContext.setParam("build_id", buildId);
-
-				HttpResponse httpResponse = AppContextHolder.getBean(HttpService.class).makeNetworkCall(httpContext);
-				JSONObject jsonResponse = new JSONObject(httpResponse.getStringResponse());
-				JSONArray fileData = jsonResponse.optJSONArray("fileData");
-				if(fileData != null)
-				{
-					String diffData = fileData.getString(0);
-					LOGGER.info("Fetched ISU file content for build ID " + buildId + ": " + diffData);
-					response.put("isu_file_content", diffData);
-					ZohoService.createOrSendMessageToThread(CommonService.getDefaultChannelUrl(), context, "MASTER BUILD", "ISU File Content for build ID " + buildId + ": \n\n\n" + diffData);
-
-					String confirmation = "Meta Data Migration [Continue]($1) [Quit]($2) \n\n" + "{@" + ZohoService.getCurrentUserEmail() + "}";
-
-					JSONObject continueReference = new JSONObject()
-						.put("type", "button")
-						.put("object", new JSONObject()
-							.put("label", "Continue")
-							.put("action", new JSONObject()
-								.put("type", "invoke.function")
-								.put("data", new JSONObject().put("name", "confirmmetamigration")))
-							.put("arguments", new JSONObject()
-								.put("key", "continuemigration")
-								.put("value", workflowId + "|" + buildId + "|" + "continue")
-								.put("type", "+")
-							));
-
-					JSONObject abortReference = new JSONObject()
-						.put("type", "button")
-						.put("object", new JSONObject()
-							.put("label", "Abort")
-							.put("action", new JSONObject()
-								.put("type", "invoke.function")
-								.put("data", new JSONObject().put("name", "confirmmetamigration")))
-							.put("arguments", new JSONObject()
-								.put("key", "quitmigration")
-								.put("value", workflowId + "|" + buildId + "|" + "abort")
-								.put("type", "+")
-							));
-
-					JSONObject references = new JSONObject();
-					references.put("1", continueReference);
-					references.put("2", abortReference);
-					ZohoService.createOrSendMessageToThread(CommonService.getDefaultChannelUrl(), (String) context.get("messageID"), null, null, "MASTER BUILD", confirmation, references);
-					return ResponseEntity.ok(response);
-				}
-				try
-				{
-					Thread.sleep(DateUtil.ONE_SECOND_IN_MILLISECOND * 10);
-				}
-				catch(InterruptedException e)
-				{
-					LOGGER.warning("Sleep interrupted, attempt " + currentAttempt + " of " + maxAttempts);
-				}
-			}
-
-			ZohoService.createOrSendMessageToThread(CommonService.getDefaultChannelUrl(), context, "MASTER BUILD", "Failed to fetch DD-DIFF for build id: " + buildId + ". Please check and continue in SD.");
-
-		}
-		return ResponseEntity.ok(response);
-	}
+	// Migration init/confirm are handled by MigrationInitStepBase + MigrationPollStepBase (per-stage subclasses) driven by
+	//   POST /api/v1/zoho/workflow/instances/{workflowId}/resume?event=INITIATE_MIGRATION
+	//                                                              | CONTINUE_MIGRATION
+	//                                                              | ABORT_MIGRATION
+	// The old /zoho/migration/initiate and /zoho/migration/confirm endpoints have been removed.
 
 	@PostMapping("/zoho/isc")
 	public ResponseEntity<Map<String, Object>> getISC(@RequestParam(name = "service") String service,
@@ -714,37 +450,23 @@ public class ZohoController
 	}
 
 	@PostMapping("/zoho/payout/trigger-build")
-	public ResponseEntity<Map<String, Object>> triggerPayoutBuild(@RequestParam("is_migration_required") boolean isMigrationRequired, @RequestParam("is_destructive_change") boolean isDestructiveChange, @RequestParam("migration_label") String migrationLabel)
+	public ResponseEntity<Map<String, Object>> triggerPayoutBuild(@RequestParam(name = "is_migration_required", required = false, defaultValue = "false") boolean isMigrationRequired, @RequestParam(name = "is_destructive_change", required = false, defaultValue = "false") boolean isDestructiveChange, @RequestParam(name = "migration_label", required = false, defaultValue = "") String migrationLabel)
 	{
-		try
-		{
-			Set<String> productsQualifiedForBuild = buildAutomationService.startBuildAutomationForPayout(isMigrationRequired, isDestructiveChange, migrationLabel);
-			if(productsQualifiedForBuild.isEmpty())
-			{
-				Map<String, Object> response = ApiResponseBuilder.error("No products qualified for automatic build", HttpStatus.BAD_REQUEST.value());
-				return ResponseEntity.ok(response);
-			}
-
-			Map<String, Object> response = ApiResponseBuilder.success("Build triggered successfully", Map.of("products", productsQualifiedForBuild));
-			return ResponseEntity.ok(response);
-		}
-		catch(AppException ae)
-		{
-			throw ae;
-		}
-		catch(Exception e)
-		{
-			Map<String, Object> response = ApiResponseBuilder.error("API call failed : " + e.getMessage(), 400);
-			return ResponseEntity.badRequest().body(response);
-		}
+		return triggerBuild("payout_products", isMigrationRequired, isDestructiveChange, migrationLabel);
 	}
 
 	@PostMapping("/zoho/zpaytpap/trigger-build")
-	public ResponseEntity<Map<String, Object>> triggerZPayTPAPBuild(@RequestParam("is_migration_required") boolean isMigrationRequired, @RequestParam("is_destructive_change") boolean isDestructiveChange, @RequestParam("migration_label") String migrationLabel)
+	public ResponseEntity<Map<String, Object>> triggerZPayTPAPBuild(@RequestParam(name = "is_migration_required", required = false, defaultValue = "false") boolean isMigrationRequired, @RequestParam(name = "is_destructive_change", required = false, defaultValue = "false") boolean isDestructiveChange, @RequestParam(name = "migration_label", required = false, defaultValue = "") String migrationLabel)
+	{
+		return triggerBuild("zpaytpap_products", isMigrationRequired, isDestructiveChange, migrationLabel);
+	}
+
+	@PostMapping("/zoho/trigger-build")
+	public ResponseEntity<Map<String, Object>> triggerBuild(@RequestParam("group") String groupName, @RequestParam(name = "is_migration_required", required = false, defaultValue = "false") boolean isMigrationRequired, @RequestParam(name = "is_destructive_change", required = false, defaultValue = "false") boolean isDestructiveChange, @RequestParam(name = "migration_label", required = false, defaultValue = "") String migrationLabel)
 	{
 		try
 		{
-			Set<String> productsQualifiedForBuild = buildAutomationService.startBuildAutomationForZPayTPAP(isMigrationRequired, isDestructiveChange, migrationLabel);
+			Set<String> productsQualifiedForBuild = buildAutomationService.startBuildAutomation(groupName, isMigrationRequired, isDestructiveChange, migrationLabel);
 			if(productsQualifiedForBuild.isEmpty())
 			{
 				Map<String, Object> response = ApiResponseBuilder.error("No products qualified for automatic build", HttpStatus.BAD_REQUEST.value());
@@ -765,127 +487,73 @@ public class ZohoController
 		}
 	}
 
-	@PostMapping("/zoho/payout/upload-to-idc")
-	public ResponseEntity<Map<String, Object>> uploadToIDC(@RequestParam("product_name") String productName, String stage)
+	@GetMapping("/zoho/products/metadata")
+	public ResponseEntity<Map<String, Object>> getProductsMetadata()
 	{
 		try
 		{
-			Map<String, Object> context = null;
-			List<Pair<String, String>> milestoneAndCommentList = ZohoService.getLatestMilestoneAndCommentForBuildUpload(productName, stage);
-			if(Objects.isNull(milestoneAndCommentList) || milestoneAndCommentList.isEmpty())
+			@SuppressWarnings("unchecked")
+			Map<String, List<String>> groupMembership = (Map<String, List<String>>) ZohoService.getMetaConfig("PRODUCT_GROUPS");
+			if(groupMembership == null) groupMembership = java.util.Collections.emptyMap();
+			final Map<String, List<String>> groups = groupMembership;
+
+			Map<String, ProductConfig> all = ProductRegistry.all();
+			List<Map<String, Object>> products = all.values().stream()
+				.sorted(Comparator.comparingInt(ProductConfig::getOrder))
+				.map(pc -> {
+					String group = groups.entrySet().stream()
+						.filter(e -> e.getValue() != null && e.getValue().contains(pc.getProductName()))
+						.map(Map.Entry::getKey)
+						.findFirst()
+						.orElse(null);
+					if(group == null) return null;
+
+					Map<String, Object> entry = new HashMap<>();
+					entry.put("name", pc.getProductName());
+					entry.put("group", group);
+					entry.put("isServerRepo", pc.isServerRepo());
+					entry.put("order", pc.getOrder());
+					entry.put("branch", pc.getBranch());
+					return entry;
+				})
+				.filter(Objects::nonNull)
+				.collect(Collectors.toList());
+
+			Map<String, String> groupLabels = new LinkedHashMap<>();
+			groups.keySet().forEach(g -> groupLabels.put(g, prettifyGroupLabel(g)));
+			for(Map<String, Object> p : products)
 			{
-				Map<String, Object> response = ApiResponseBuilder.error("No milestone found to update build", HttpStatus.BAD_REQUEST.value());
-				return ResponseEntity.ok(response);
-			}
-
-			Pair<String, String> milestoneAndCommentPair = milestoneAndCommentList.get(0);
-
-			String monitorId = SecurityUtil.getCurrentRequest().getParameter("monitor_id");
-			if(StringUtils.isNotEmpty(monitorId))
-			{
-				Optional<WorkflowInstance> workflowInstanceOptional = AppContextHolder.getBean(WorkflowEngine.class).getInstance(monitorId);
-				if(workflowInstanceOptional.isEmpty())
+				String g = (String) p.get("group");
+				if(g != null && !groupLabels.containsKey(g))
 				{
-					Map<String, Object> response = ApiResponseBuilder.error("Invalid monitor id provided", HttpStatus.BAD_REQUEST.value());
-					return ResponseEntity.ok(response);
-				}
-				WorkflowInstance workflowInstance = workflowInstanceOptional.get();
-				context = (Map<String, Object>) workflowInstance.getContext();
-
-				Optional<BuildProductEntity> buildProductEntityOptional = AppContextHolder.getBean(BuildProductService.class).getProductsForMonitor(Long.valueOf(monitorId)).stream().filter(buildProductEntity -> StringUtils.contains(buildProductEntity.getProductName(), productName)).findFirst();
-				if(buildProductEntityOptional.isEmpty())
-				{
-					Map<String, Object> response = ApiResponseBuilder.error("No product found for the given monitor id and product name", HttpStatus.BAD_REQUEST.value());
-					return ResponseEntity.ok(response);
-				}
-				String milestoneVersion = buildProductEntityOptional.get().getMilestoneVersion();
-
-				boolean matchFound = false;
-				for(Pair<String, String> mCPair : milestoneAndCommentList)
-				{
-					if(StringUtils.equals(milestoneVersion, mCPair.getLeft()))
-					{
-						milestoneAndCommentPair = mCPair;
-						matchFound = true;
-						break;
-					}
-				}
-
-				if(!matchFound)
-				{
-					String initiatorEmail = ZohoService.getCurrentUserEmail();
-					String initiatorMessage = StringUtils.equals(initiatorEmail, "SCHEDULER") ? initiatorEmail : "{@" + initiatorEmail + "}";
-					initiatorMessage = "\n\nInitiated By : " + initiatorMessage;
-
-					ZohoService.createOrSendMessageToThread(CommonService.getDefaultChannelUrl(), context, "MASTER BUILD", "Milestone version mismatch for the current build and latest milestone build updated in SD" + initiatorMessage);
-					Map<String, Object> response = ApiResponseBuilder.error("Milestone version mismatch for the current build and latest milestone build updated in SD", HttpStatus.BAD_REQUEST.value());
-					return ResponseEntity.ok(response);
+					groupLabels.put(g, prettifyGroupLabel(g));
 				}
 			}
 
-			String comment = milestoneAndCommentPair.getRight();
-			comment = comment.replaceAll("(.*)\\(\\s*Initiated by .*", "$1").trim();
-
-			String initiatorDetails = StringUtils.EMPTY;
-
-			if(StringUtils.isNotEmpty(ZohoService.getCurrentUserEmail()))
-			{
-				initiatorDetails = " ( Initiated by " + ZohoService.getCurrentUserEmail() + " )";
-			}
-
-			String sdResponse;
-			if(StringUtils.contains(productName, "tpap_server"))
-			{
-				sdResponse = ZohoService.uploadBuild(productName, milestoneAndCommentPair.getLeft(), AppProperties.getProperty("zoho.zpayin.dc.main"), "ZPAYIN", stage, comment + initiatorDetails, false, null);
-			}
-			else
-			{
-				sdResponse = ZohoService.uploadBuild(productName, milestoneAndCommentPair.getLeft(), AppProperties.getProperty("zoho.in.dc.main"), "IN", stage, comment + initiatorDetails, false, null);
-			}
-
-			JSONObject responseJSON = new JSONObject(sdResponse);
-			boolean isUploadSuccessful = responseJSON.optString("code", "").equals("SUCCESS");
-			String preBuildMessage = responseJSON.get("message").toString();
-
-			String message = isUploadSuccessful ? "Build update to " + stage + " initiated successfully" : "Build upload to " + stage + " failed: " + preBuildMessage;
-			Map<String, Object> response = isUploadSuccessful ? ApiResponseBuilder.success(message, null) : ApiResponseBuilder.error(message, HttpStatus.BAD_REQUEST.value());
-
-			if(Objects.nonNull(context))
-			{
-				String initiatorEmail = ZohoService.getCurrentUserEmail();
-				String initiatorMessage = StringUtils.equals(initiatorEmail, "SCHEDULER") ? initiatorEmail : "{@" + initiatorEmail + "}";
-				initiatorMessage = "\n\nInitiated By : " + initiatorMessage;
-
-				ZohoService.createOrSendMessageToThread(CommonService.getDefaultChannelUrl(), context, "MASTER BUILD", message + initiatorMessage);
-
-				if(isUploadSuccessful)
-				{
-					String buildId = responseJSON.getJSONArray("details").getJSONObject(0).get("build_id") + "";
-
-					JSONObject data = new JSONObject()
-						.put("message_id", context.get("messageID"))
-						.put("gitlab_issue_id", context.get("gitlabIssueID"))
-						.put("server_repo_name", productName)
-						.put("monitor_id", monitorId)
-						.put("product_id", context.get("productId"))
-						.put("build_id", buildId);
-
-					AppContextHolder.getBean(JobService.class).scheduleJob(TaskEnum.SD_STATUS_POLL_TASK.getTaskName(), data.toString(), DateUtil.ONE_MINUTE_IN_MILLISECOND);
-				}
-			}
-			return ResponseEntity.ok(response);
-		}
-		catch(AppException ae)
-		{
-			throw ae;
+			Map<String, Object> data = new LinkedHashMap<>();
+			data.put("products", products);
+			data.put("groups", groupLabels);
+			return ResponseEntity.ok(ApiResponseBuilder.success("Products metadata", data));
 		}
 		catch(Exception e)
 		{
-			LOGGER.log(Level.SEVERE, "Error occurred while uploading build to IDC", e);
-			Map<String, Object> response = ApiResponseBuilder.error("API call failed : " + e.getMessage(), 400);
-			return ResponseEntity.badRequest().body(response);
+			LOGGER.log(Level.SEVERE, "Failed to fetch products metadata", e);
+			return ResponseEntity.badRequest().body(ApiResponseBuilder.error("Failed to fetch products metadata: " + e.getMessage(), 500));
 		}
 	}
+
+	private static String prettifyGroupLabel(String group)
+	{
+		if(group == null) return "Other";
+		String base = group.endsWith("_products") ? group.substring(0, group.length() - "_products".length()) : group;
+		return Arrays.stream(base.split("[_\\s]+"))
+			.filter(s -> !s.isBlank())
+			.map(s -> Character.toUpperCase(s.charAt(0)) + s.substring(1).toLowerCase())
+			.collect(Collectors.joining(" "));
+	}
+
+	// /zoho/payout/upload-to-idc removed — replaced by the IN-stage flow in build_workflow.yml
+	// (users click "Move To IN" → POST /instances/<ref>/resume?event=MOVE_TO_IN).
 
 	@PostMapping("/zoho/dd-diff")
 	public ResponseEntity<Map<String, Object>> generateDDDiff(@RequestPart("old_build_url") String oldBuildUrl, @RequestPart(value = "new_build_url", required = false) String newBuildUrl, @RequestPart(value = "new_build", required = false) MultipartFile newBuildFile)

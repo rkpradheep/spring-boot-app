@@ -1,5 +1,10 @@
 package com.server.zoho;
 
+import com.server.zoho.product.BehaviorConfig;
+import com.server.zoho.product.CliqConfig;
+import com.server.zoho.product.RegionConfig;
+import com.server.zoho.product.SdConfig;
+
 public class ProductConfig
 {
 	private final String id;
@@ -14,6 +19,11 @@ public class ProductConfig
 	private String gitlabIssueUrl;
 	private String productName;
 	private String patchBuildZipName;
+
+	private SdConfig sd;
+	private RegionConfig region;
+	private CliqConfig cliq;
+	private BehaviorConfig behavior;
 
 	public ProductConfig(String productName, String id, String channel, String branch, boolean isServerRepo, String buildUrl, int order, String gitlabUrl, String gitlabToken, String parentProduct, String gitlabIssueUrl, String patchBuildZipName)
 	{
@@ -90,4 +100,16 @@ public class ProductConfig
 	{
 		return patchBuildZipName;
 	}
+
+	public SdConfig getSd() { return sd; }
+	public void setSd(SdConfig sd) { this.sd = sd; }
+
+	public RegionConfig getRegion() { return region; }
+	public void setRegion(RegionConfig region) { this.region = region; }
+
+	public CliqConfig getCliq() { return cliq; }
+	public void setCliq(CliqConfig cliq) { this.cliq = cliq; }
+
+	public BehaviorConfig getBehavior() { return behavior; }
+	public void setBehavior(BehaviorConfig behavior) { this.behavior = behavior; }
 }

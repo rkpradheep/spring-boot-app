@@ -192,10 +192,10 @@ public class WorkflowService
 			long running = workflowInstanceRepository.countByStatus("RUNNING");
 			long completed = workflowInstanceRepository.countByStatus("COMPLETED");
 			long failed = workflowInstanceRepository.countByStatus("FAILED");
-			long suspended = workflowInstanceRepository.countByStatus("SUSPENDED");
+			long paused = workflowInstanceRepository.countByStatus("PAUSED");
 			long cancelled = workflowInstanceRepository.countByStatus("CANCELLED");
 
-			return new WorkflowStatistics(total, running, completed, failed, suspended, cancelled);
+			return new WorkflowStatistics(total, running, completed, failed, paused, cancelled);
 		}
 		catch(Exception e)
 		{
@@ -284,16 +284,16 @@ public class WorkflowService
 		private final long running;
 		private final long completed;
 		private final long failed;
-		private final long suspended;
+		private final long paused;
 		private final long cancelled;
 
-		public WorkflowStatistics(long total, long running, long completed, long failed, long suspended, long cancelled)
+		public WorkflowStatistics(long total, long running, long completed, long failed, long paused, long cancelled)
 		{
 			this.total = total;
 			this.running = running;
 			this.completed = completed;
 			this.failed = failed;
-			this.suspended = suspended;
+			this.paused = paused;
 			this.cancelled = cancelled;
 		}
 
@@ -317,9 +317,9 @@ public class WorkflowService
 			return failed;
 		}
 
-		public long getSuspended()
+		public long getPaused()
 		{
-			return suspended;
+			return paused;
 		}
 
 		public long getCancelled()

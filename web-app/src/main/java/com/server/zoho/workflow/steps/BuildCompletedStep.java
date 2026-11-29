@@ -44,9 +44,9 @@ public class BuildCompletedStep extends WorkflowStep
 
         if(Boolean.TRUE.equals(isPatchBuild))
         {
-            return new WorkflowEvent(BuildEventType.PATCH_BUILD);
+            return new WorkflowEvent(BuildEventType.SD_PRE_BUILD_UPDATE);
         }
-        
+
         return new WorkflowEvent(BuildEventType.MILESTONE_CREATION);
     }
 }

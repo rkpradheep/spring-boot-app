@@ -3,6 +3,7 @@ package com.server.zoho.workflow.steps;
 import com.server.framework.common.CommonService;
 import com.server.framework.common.DateUtil;
 import com.server.framework.job.TaskEnum;
+import com.server.framework.workflow.definition.WorkFlowCommonEventType;
 import com.server.framework.workflow.definition.WorkflowStep;
 import com.server.zoho.BuildResponse;
 import com.server.zoho.IntegService;
@@ -44,6 +45,16 @@ import java.util.logging.Logger;
 		setActionClass(this.getClass().getSimpleName());
 	}
 
+	/**
+	 * Retry starts a fresh build: clear the stale buildId variable and rewind currentState
+	 * to BUILD_INITIATION so BuildInitiationStep issues a new build to Zoho's build API.
+	 */
+	@Override public void onRetry(WorkflowInstance instance)
+	{
+		if(instance.getVariables() != null) instance.getVariables().remove("buildId");
+		instance.setCurrentState("BUILD_INITIATION");
+	}
+
 	@Override public WorkflowEvent execute(WorkflowInstance instance)
 	{
 		@SuppressWarnings("unchecked")
@@ -53,7 +64,7 @@ import java.util.logging.Logger;
 
 		if(productId == null)
 		{
-			return new WorkflowEvent(BuildEventType.BUILD_FAILED, Map.of("error", "Missing productId or buildId"));
+			return new WorkflowEvent(WorkFlowCommonEventType.WORKFLOW_FAILED, Map.of("error", "Missing productId or buildId"));
 		}
 
 		String productName = null;
@@ -76,7 +87,8 @@ import java.util.logging.Logger;
 			else if("BUILD_FAILED".equals(status))
 			{
 				ZohoService.sendRetryBuildWorkflowMessage(context, "*[ " + productName + " ]* Build Failed");
-				return new WorkflowEvent(BuildEventType.BUILD_FAILED, Map.of("error", response.getErrorMessage() != null ? response.getErrorMessage() : "Build failed"));
+				buildProductService.getById(productId).ifPresent(p -> buildProductService.markBuildFailed(p, "BUILD_FAILED", response.getErrorMessage()));
+				return new WorkflowEvent(WorkFlowCommonEventType.WORKFLOW_FAILED, Map.of("error", response.getErrorMessage() != null ? response.getErrorMessage() : "Build failed"));
 			}
 			else
 			{
@@ -93,7 +105,8 @@ import java.util.logging.Logger;
 				ZohoService.sendRetryBuildWorkflowMessage(context, "*[ " + productName + " ]* Build Failed");
 			}
 
-			return new WorkflowEvent(BuildEventType.BUILD_FAILED, Map.of("error", "Build status check failed: " + e.getMessage()));
+			buildProductService.getById(productId).ifPresent(p -> buildProductService.markBuildFailed(p, "BUILD_FAILED", e.getMessage()));
+			return new WorkflowEvent(WorkFlowCommonEventType.WORKFLOW_FAILED, Map.of("error", "Build status check failed: " + e.getMessage()));
 		}
 	}
 

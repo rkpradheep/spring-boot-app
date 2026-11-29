@@ -111,6 +111,49 @@
             background: white;
         }
 
+        .group-tabs {
+            display: flex;
+            gap: 4px;
+            margin-bottom: 10px;
+            border-bottom: 2px solid #e9ecef;
+        }
+
+        .group-tab {
+            padding: 10px 18px;
+            background: transparent;
+            border: none;
+            border-bottom: 3px solid transparent;
+            margin-bottom: -2px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 500;
+            color: #6c757d;
+            transition: color 0.15s ease, border-color 0.15s ease;
+        }
+
+        .group-tab:hover {
+            color: #2196f3;
+        }
+
+        .group-tab.active {
+            color: #2196f3;
+            border-bottom-color: #2196f3;
+        }
+
+        .group-tab .count {
+            background: #e3f2fd;
+            color: #2196f3;
+            border-radius: 12px;
+            padding: 2px 8px;
+            font-size: 11px;
+            margin-left: 6px;
+        }
+
+        .group-tab.active .count {
+            background: #2196f3;
+            color: white;
+        }
+
         .product-item {
             display: inline-block;
             background: #e3f2fd;
@@ -159,6 +202,117 @@
             border-radius: 8px;
             padding: 15px;
             margin-top: 10px;
+        }
+
+        .product-options-panel {
+            background: #f8f9fa;
+            border: 1px solid #dee2e6;
+            border-radius: 8px;
+            padding: 15px;
+            margin-top: 12px;
+        }
+
+        .product-options-panel h4 {
+            margin: 0 0 10px 0;
+            color: #495057;
+            font-size: 14px;
+        }
+
+        .product-option-row {
+            display: grid;
+            grid-template-columns: minmax(180px, 1fr) auto 1fr auto minmax(0, 1fr);
+            gap: 12px;
+            align-items: center;
+            background: white;
+            border: 1px solid #e9ecef;
+            border-radius: 6px;
+            padding: 10px 12px;
+            margin: 6px 0;
+        }
+
+        .product-option-row .build-mode {
+            display: flex;
+            gap: 10px;
+            font-size: 12px;
+        }
+
+        .product-option-row .build-mode label {
+            margin: 0;
+        }
+
+        .product-option-row input.invalid,
+        .migration-details input.invalid {
+            border-color: #dc3545;
+            background: #fff5f5;
+        }
+
+        .field-error {
+            color: #dc3545;
+            font-size: 12px;
+            margin-top: 4px;
+        }
+
+        .required-marker {
+            color: #dc3545;
+            margin-left: 2px;
+        }
+
+        .product-option-row .pname {
+            font-weight: 600;
+            color: #212529;
+        }
+
+        .product-option-row .pname.server {
+            color: #0d6efd;
+        }
+
+        .product-option-row input[type="text"] {
+            width: 100%;
+            padding: 6px 8px;
+            border: 1px solid #ced4da;
+            border-radius: 4px;
+            font-size: 13px;
+        }
+
+        .product-option-row label {
+            font-size: 12px;
+            color: #495057;
+            white-space: nowrap;
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            cursor: pointer;
+        }
+
+        .product-option-row label input[type="checkbox"]:disabled + span {
+            color: #adb5bd;
+            cursor: not-allowed;
+        }
+
+        .migration-row {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 14px;
+            font-weight: 500;
+            color: #212529;
+            margin-bottom: 8px;
+            cursor: pointer;
+        }
+
+        .migration-details {
+            margin-top: 10px;
+            padding-top: 10px;
+            border-top: 1px dashed #dee2e6;
+        }
+
+        .migration-details input[type="text"] {
+            width: 100%;
+            padding: 8px 10px;
+            border: 1px solid #ced4da;
+            border-radius: 4px;
+            font-size: 13px;
+            box-sizing: border-box;
         }
 
         .selected-products-header {
@@ -896,7 +1050,40 @@
             <div class="workflow-form">
                 <div class="form-group">
                     <label for="productNames">Select Products for Build:</label>
+                    <div class="group-tabs" id="productGroupTabs"></div>
                     <div class="product-selection" id="productSelection">
+                    </div>
+                </div>
+
+                <div class="form-group" id="productOptionsPanelWrapper" style="display:none;">
+                    <div class="product-options-panel" id="productOptionsPanel">
+                        <h4>Per-product options</h4>
+                        <div id="productOptionsRows"></div>
+                    </div>
+                </div>
+
+                <div class="form-group" id="migrationPanelWrapper" style="display:none;">
+                    <div class="product-options-panel">
+                        <h4>Migration</h4>
+                        <label class="migration-row">
+                            <input type="checkbox" id="isMigrationRequiredChk"
+                                   onchange="onMigrationToggled(this.checked)" />
+                            <span>Migration required</span>
+                        </label>
+                        <div id="migrationDetails" class="migration-details" style="display:none;">
+                            <label class="migration-row">
+                                <input type="checkbox" id="isDestructiveChangeChk" />
+                                <span>Destructive change involved</span>
+                            </label>
+                            <label for="migrationLabelInput" style="display:block; font-size:12px; color:#495057; margin-bottom:4px;">
+                                Migration label<span class="required-marker">*</span>
+                            </label>
+                            <input type="text" id="migrationLabelInput" placeholder="e.g. JIRA-1234"
+                                   oninput="document.getElementById('migrationLabelInput').classList.remove('invalid'); document.getElementById('migrationLabelError').style.display = 'none';" />
+                            <div id="migrationLabelError" class="field-error" style="display:none;">
+                                Migration label is required.
+                            </div>
+                        </div>
                     </div>
                 </div>
 
@@ -938,29 +1125,232 @@
     </div>
 </div>
 
-<script>
-    const availableProducts = [
-        'payout_mock_configuration', 'pay_banks', 'payout_common', 'payouts', 'payout_in', 'bbps', 'payout_qa', 'payout_server', 'tpap_processor', 'tpap_heimtrix', 'tpap_bbps', 'tpap_server'
-    ];
+<!-- Migration options dialog for automatic build triggers -->
+<div id="migrationDialog" class="modal">
+    <div class="modal-content" style="max-width:480px;">
+        <div class="modal-header">
+            <h2 id="migrationDialogTitle">Migration Options</h2>
+            <span class="close" onclick="closeMigrationDialog(null)">&times;</span>
+        </div>
+        <div class="modal-body" style="padding:20px 30px;">
+            <label class="migration-row">
+                <input type="checkbox" id="dlgIsMigrationRequiredChk"
+                       onchange="onDlgMigrationToggled(this.checked);" />
+                <span>Migration required</span>
+            </label>
+            <div id="dlgMigrationDetails" class="migration-details" style="display:none;">
+                <label class="migration-row">
+                    <input type="checkbox" id="dlgIsDestructiveChangeChk" />
+                    <span>Destructive change involved</span>
+                </label>
+                <label for="dlgMigrationLabelInput" style="display:block; font-size:12px; color:#495057; margin-bottom:4px;">
+                    Migration label<span class="required-marker">*</span>
+                </label>
+                <input type="text" id="dlgMigrationLabelInput" placeholder="e.g. JIRA-1234"
+                       oninput="this.classList.remove('invalid'); document.getElementById('dlgMigrationLabelError').style.display='none';" />
+                <div id="dlgMigrationLabelError" class="field-error" style="display:none;">
+                    Migration label is required.
+                </div>
+            </div>
+            <div style="display:flex; justify-content:flex-end; gap:10px; margin-top:20px;">
+                <button class="btn" style="background:#6c757d;" onclick="closeMigrationDialog(null)">Cancel</button>
+                <button class="btn" onclick="closeMigrationDialog('confirm')">Start Build</button>
+            </div>
+        </div>
+    </div>
+</div>
 
+<script>
     const apiBase = '/api/v1/zoho/workflow';
     let selectedProducts = [];
+    let productOptions = {}; // { [productName]: { branchName, enableChannelMapping, channelName } }
+    let productsByGroup = {};   // { "payout_products": [{name, isServerRepo, order}, ...], ... }
+    let groupLabels = {};       // { "payout_products": "Payout", ... }
+    let activeGroup = null;     // currently visible tab
+
+    function isServerRepo(name) {
+        for (const list of Object.values(productsByGroup)) {
+            const match = list.find(p => p.name === name);
+            if (match) return !!match.isServerRepo;
+        }
+        return /_server(_sandbox)?$/.test(name);  // fallback
+    }
+
+    function getProductGroup(name) {
+        for (const [g, list] of Object.entries(productsByGroup)) {
+            if (list.some(p => p.name === name)) return g;
+        }
+        return null;
+    }
+
+    function hasSelectedServerRepo() {
+        return selectedProducts.some(isServerRepo);
+    }
+
+    function renderMigrationPanel() {
+        const wrapper = document.getElementById('migrationPanelWrapper');
+        if (!wrapper) return;
+        if (hasSelectedServerRepo()) {
+            wrapper.style.display = 'block';
+        } else {
+            wrapper.style.display = 'none';
+            const chk = document.getElementById('isMigrationRequiredChk');
+            if (chk) chk.checked = false;
+            onMigrationToggled(false);
+        }
+    }
+
+    function onMigrationToggled(checked) {
+        const details = document.getElementById('migrationDetails');
+        if (details) details.style.display = checked ? 'block' : 'none';
+        if (!checked) {
+            // Reset child state so a re-check starts clean.
+            const dChk = document.getElementById('isDestructiveChangeChk');
+            const lInput = document.getElementById('migrationLabelInput');
+            const lErr = document.getElementById('migrationLabelError');
+            if (dChk) dChk.checked = false;
+            if (lInput) { lInput.value = ''; lInput.classList.remove('invalid'); }
+            if (lErr) lErr.style.display = 'none';
+        }
+    }
+
+    function ensureOptions(product) {
+        if (!productOptions[product]) {
+            productOptions[product] = { buildMode: 'master', branchName: '', enableChannelMapping: false, channelName: '' };
+        } else if (!productOptions[product].buildMode) {
+            productOptions[product].buildMode = 'master';
+        }
+        return productOptions[product];
+    }
+
+    function setBuildMode(product, mode) {
+        const opt = ensureOptions(product);
+        opt.buildMode = mode;
+        // Master build: cannot take branch or channel mapping. Clear everything.
+        if (mode === 'master') {
+            opt.branchName = '';
+            opt.enableChannelMapping = false;
+            opt.channelName = '';
+        }
+        renderProductOptions();
+    }
+
+    function renderProductOptions() {
+        const wrapper = document.getElementById('productOptionsPanelWrapper');
+        const rowsContainer = document.getElementById('productOptionsRows');
+        if (!wrapper || !rowsContainer) return;
+
+        if (selectedProducts.length === 0) {
+            wrapper.style.display = 'none';
+            rowsContainer.innerHTML = '';
+            return;
+        }
+
+        wrapper.style.display = 'block';
+        rowsContainer.innerHTML = selectedProducts.map(product => {
+            const opt = ensureOptions(product);
+            const server = isServerRepo(product);
+            const isBranch = opt.buildMode === 'branch';
+
+            const buildModeSelector = `
+                <div class="build-mode">
+                    <label>
+                        <input type="radio" name="bm_${product}" value="master"
+                               ${!isBranch ? 'checked' : ''}
+                               onchange="setBuildMode('${product}', 'master')" />
+                        <span>Master</span>
+                    </label>
+                    <label>
+                        <input type="radio" name="bm_${product}" value="branch"
+                               ${isBranch ? 'checked' : ''}
+                               onchange="setBuildMode('${product}', 'branch')" />
+                        <span>Branch</span>
+                    </label>
+                </div>`;
+
+            const branchInput = isBranch
+                ? `<input type="text" placeholder="branch name *"
+                          data-role="branch-input" data-product="${product}"
+                          value="${opt.branchName || ''}"
+                          oninput="productOptions['${product}'].branchName = this.value; this.classList.remove('invalid');" />`
+                : '<span></span>';
+
+            const channelCheckbox = (isBranch && !server)
+                ? `<label title="Enable channel mapping">
+                     <input type="checkbox"
+                            ${opt.enableChannelMapping ? 'checked' : ''}
+                            onchange="productOptions['${product}'].enableChannelMapping = this.checked; if (!this.checked) productOptions['${product}'].channelName = ''; renderProductOptions();" />
+                     <span>channel mapping</span>
+                   </label>`
+                : '<span></span>';
+
+            const channelNameInput = (isBranch && !server && opt.enableChannelMapping)
+                ? `<input type="text" placeholder="channel name *"
+                          data-role="channel-input" data-product="${product}"
+                          value="${opt.channelName || ''}"
+                          oninput="productOptions['${product}'].channelName = this.value; this.classList.remove('invalid');" />`
+                : '<span></span>';
+
+            return `
+                <div class="product-option-row">
+                    <div class="pname ${server ? 'server' : ''}">${product}</div>
+                    ${buildModeSelector}
+                    ${branchInput}
+                    ${channelCheckbox}
+                    ${channelNameInput}
+                </div>
+            `;
+        }).join('');
+    }
 
     document.addEventListener('DOMContentLoaded', function() {
-        populateProductSelection();
+        loadProductsMetadata().then(() => populateProductSelection());
         loadWorkflowInstances();
     });
 
-    function populateProductSelection() {
-        const container = document.getElementById('productSelection');
-        container.innerHTML = '';
+    async function loadProductsMetadata() {
+        try {
+            const resp = await fetch('/api/v1/zoho/products/metadata');
+            const json = await resp.json();
+            if (!json.success) { console.error('Products metadata fetch failed:', json.message); return; }
+            const list = (json.data && json.data.products) || [];
+            productsByGroup = {};
+            list.forEach(p => {
+                const g = p.group || 'other';
+                if (!productsByGroup[g]) productsByGroup[g] = [];
+                productsByGroup[g].push(p);
+            });
+            Object.values(productsByGroup).forEach(arr => arr.sort((a, b) => (a.order || 0) - (b.order || 0)));
+            groupLabels = Object.assign({ other: 'Other' }, (json.data && json.data.groups) || {});
+            const groupKeys = Object.keys(productsByGroup);
+            activeGroup = groupKeys[0] || null;
+        } catch (e) {
+            console.error('Error loading products metadata:', e);
+        }
+    }
 
-        availableProducts.forEach(product => {
+    function populateProductSelection() {
+        const tabsContainer = document.getElementById('productGroupTabs');
+        const container = document.getElementById('productSelection');
+        if (!tabsContainer || !container) return;
+
+        tabsContainer.innerHTML = '';
+        Object.keys(productsByGroup).forEach(g => {
+            const tab = document.createElement('button');
+            tab.className = 'group-tab' + (g === activeGroup ? ' active' : '');
+            tab.innerHTML = `${groupLabels[g] || g}<span class="count">${productsByGroup[g].length}</span>`;
+            tab.onclick = () => { activeGroup = g; populateProductSelection(); };
+            tabsContainer.appendChild(tab);
+        });
+
+        container.innerHTML = '';
+        const products = productsByGroup[activeGroup] || [];
+        products.forEach(p => {
             const productItem = document.createElement('div');
-            productItem.className = 'product-item';
-            productItem.textContent = product;
-            productItem.dataset.productName = product;
-            productItem.onclick = () => toggleProductSelection(product, productItem);
+            productItem.className = 'product-item' + (selectedProducts.includes(p.name) ? ' selected' : '');
+            productItem.textContent = p.name;
+            productItem.dataset.productName = p.name;
+            productItem.onclick = () => toggleProductSelection(p.name, productItem);
             container.appendChild(productItem);
         });
     }
@@ -969,10 +1359,24 @@
         const index = selectedProducts.indexOf(product);
         if (index > -1) {
             selectedProducts.splice(index, 1);
+            delete productOptions[product];
             element.classList.remove('selected');
 <!--            element.querySelector('.order-badge')?.remove();-->
         } else {
+            // Enforce single-group selection: switching to a product from a different
+            // group clears everything that was picked from the previous group.
+            const newGroup = getProductGroup(product);
+            if (selectedProducts.length > 0) {
+                const currentGroup = getProductGroup(selectedProducts[0]);
+                if (currentGroup && newGroup && currentGroup !== newGroup) {
+                    selectedProducts = [];
+                    productOptions = {};
+                    document.querySelectorAll('.product-item.selected').forEach(el => el.classList.remove('selected'));
+                    showAlert(`Cleared ${groupLabels[currentGroup] || currentGroup} selections — products can only be chosen from one group at a time.`, 'info');
+                }
+            }
             selectedProducts.push(product);
+            ensureOptions(product);
             element.classList.add('selected');
 
 <!--            const orderBadge = document.createElement('span');-->
@@ -983,6 +1387,8 @@
 
 <!--        updateOrderBadges();-->
 <!--        updateSelectedProductsDisplay();-->
+        renderProductOptions();
+        renderMigrationPanel();
     }
 
     function updateOrderBadges() {
@@ -1025,6 +1431,7 @@
         const index = selectedProducts.indexOf(product);
         if (index > -1) {
             selectedProducts.splice(index, 1);
+            delete productOptions[product];
 
             const element = document.querySelector(`[data-product-name="${product}"]`);
             if (element) {
@@ -1034,6 +1441,8 @@
 
             updateOrderBadges();
             updateSelectedProductsDisplay();
+            renderProductOptions();
+        renderMigrationPanel();
         }
     }
 
@@ -1043,11 +1452,65 @@
             return;
         }
 
+        // ---- Validation ----
+        const errors = [];
+        selectedProducts.forEach(p => {
+            const o = productOptions[p] || {};
+            if (o.buildMode !== 'branch') return;
+
+            if (!o.branchName || !o.branchName.trim()) {
+                errors.push(`Branch name required for ${p}`);
+                const el = document.querySelector(`input[data-role="branch-input"][data-product="${p}"]`);
+                if (el) el.classList.add('invalid');
+            }
+            if (!isServerRepo(p) && o.enableChannelMapping && (!o.channelName || !o.channelName.trim())) {
+                errors.push(`Channel name required for ${p} (channel mapping is enabled)`);
+                const el = document.querySelector(`input[data-role="channel-input"][data-product="${p}"]`);
+                if (el) el.classList.add('invalid');
+            }
+        });
+
+        const migrationChk = document.getElementById('isMigrationRequiredChk');
+        const destructiveChk = document.getElementById('isDestructiveChangeChk');
+        const labelInput = document.getElementById('migrationLabelInput');
+        const isMigrationRequired = hasSelectedServerRepo() && !!(migrationChk && migrationChk.checked);
+        const isDestructiveChange = isMigrationRequired && !!(destructiveChk && destructiveChk.checked);
+        const migrationLabel = (isMigrationRequired && labelInput && labelInput.value) ? labelInput.value.trim() : '';
+
+        if (isMigrationRequired && !migrationLabel) {
+            errors.push('Migration label is required when Migration is enabled.');
+            if (labelInput) labelInput.classList.add('invalid');
+            const err = document.getElementById('migrationLabelError');
+            if (err) err.style.display = 'block';
+        }
+
+        if (errors.length) {
+            showAlert(errors.join('<br/>'), 'error');
+            return;
+        }
+
         try {
 
             unHideElement("loading");
+
+            const productOptionsPayload = {};
+            selectedProducts.forEach(p => {
+                const o = productOptions[p] || {};
+                const entry = {};
+                if (o.buildMode === 'branch' && o.branchName && o.branchName.trim()) entry.branchName = o.branchName.trim();
+                if (o.buildMode === 'branch' && o.enableChannelMapping) entry.enableChannelMapping = true;
+                if (o.buildMode === 'branch' && o.channelName && o.channelName.trim()) entry.channelName = o.channelName.trim();
+                if (Object.keys(entry).length > 0) productOptionsPayload[p] = entry;
+            });
+
             const requestData = {
-                productNames: selectedProducts
+                productNames: selectedProducts,
+                migrationRequired: isMigrationRequired,
+                isMigrationRequired: isMigrationRequired,
+                destructiveChange: isDestructiveChange,
+                isDestructiveChange: isDestructiveChange,
+                migrationLabel: migrationLabel,
+                productOptions: productOptionsPayload
             };
 
             const response = await fetch(`${apiBase}/build/start`, {
@@ -1081,12 +1544,77 @@
             showAlert('Error starting workflow. Please try again.', 'error');
         }
     }
+        let migrationDialogResolve = null;
+
+        function onDlgMigrationToggled(checked) {
+            const details = document.getElementById('dlgMigrationDetails');
+            if (details) details.style.display = checked ? 'block' : 'none';
+            if (!checked) {
+                document.getElementById('dlgIsDestructiveChangeChk').checked = false;
+                const lbl = document.getElementById('dlgMigrationLabelInput');
+                lbl.value = '';
+                lbl.classList.remove('invalid');
+                document.getElementById('dlgMigrationLabelError').style.display = 'none';
+            }
+        }
+
+        function promptMigrationParams(promptTitle) {
+            const dlg = document.getElementById('migrationDialog');
+            document.getElementById('migrationDialogTitle').textContent = promptTitle;
+            document.getElementById('dlgIsMigrationRequiredChk').checked = false;
+            document.getElementById('dlgIsDestructiveChangeChk').checked = false;
+            const lbl = document.getElementById('dlgMigrationLabelInput');
+            lbl.value = '';
+            lbl.classList.remove('invalid');
+            document.getElementById('dlgMigrationLabelError').style.display = 'none';
+            document.getElementById('dlgMigrationDetails').style.display = 'none';
+            dlg.classList.add('show');
+            return new Promise(resolve => { migrationDialogResolve = resolve; });
+        }
+
+        function closeMigrationDialog(action) {
+            const dlg = document.getElementById('migrationDialog');
+            if (action !== 'confirm') {
+                dlg.classList.remove('show');
+                if (!migrationDialogResolve) return;
+                const r = migrationDialogResolve; migrationDialogResolve = null;
+                r(null);
+                return;
+            }
+            const migrate = document.getElementById('dlgIsMigrationRequiredChk').checked;
+            if (!migrate) {
+                dlg.classList.remove('show');
+                if (!migrationDialogResolve) return;
+                const r = migrationDialogResolve; migrationDialogResolve = null;
+                r('');
+                return;
+            }
+            const destructive = document.getElementById('dlgIsDestructiveChangeChk').checked;
+            const labelInput = document.getElementById('dlgMigrationLabelInput');
+            const label = (labelInput.value || '').trim();
+            if (!label) {
+                labelInput.classList.add('invalid');
+                document.getElementById('dlgMigrationLabelError').style.display = 'block';
+                return;  // keep dialog open
+            }
+            dlg.classList.remove('show');
+            if (!migrationDialogResolve) return;
+            const r = migrationDialogResolve; migrationDialogResolve = null;
+            const q = new URLSearchParams();
+            q.set('is_migration_required', 'true');
+            q.set('is_destructive_change', destructive ? 'true' : 'false');
+            q.set('migration_label', label);
+            r('?' + q.toString());
+        }
+
         async function startAutoBuildForPayout() {
 
+        const migrationQuery = await promptMigrationParams('Initiate Automatic Payout Build');
+        if (migrationQuery === null) return;
         unHideElement("loading");
 
         try {
-            const response = await fetch('/api/v1/zoho/payout/trigger-build', {
+            const response = await fetch('/api/v1/zoho/payout/trigger-build' + migrationQuery, {
                 method: 'POST',
             });
 
@@ -1118,10 +1646,12 @@
 
           async function startZPayTPAPAutoBuild() {
 
+        const migrationQuery = await promptMigrationParams('Initiate Automatic ZPayTPAP Build');
+        if (migrationQuery === null) return;
         unHideElement("loading");
 
         try {
-            const response = await fetch('/api/v1/zoho/zpaytpap/trigger-build', {
+            const response = await fetch('/api/v1/zoho/zpaytpap/trigger-build' + migrationQuery, {
                 method: 'POST',
             });
 
@@ -1758,11 +2288,21 @@
 
     function clearForm() {
         selectedProducts = [];
+        productOptions = {};
         document.querySelectorAll('.product-item').forEach(item => {
             item.classList.remove('selected');
 <!--            item.querySelector('.order-badge')?.remove();-->
         });
 <!--       updateSelectedProductsDisplay(); -->
+        const mChk = document.getElementById('isMigrationRequiredChk');
+        const dChk = document.getElementById('isDestructiveChangeChk');
+        const lInput = document.getElementById('migrationLabelInput');
+        if (mChk) mChk.checked = false;
+        if (dChk) dChk.checked = false;
+        if (lInput) lInput.value = '';
+        onMigrationToggled(false);
+        renderProductOptions();
+        renderMigrationPanel();
     }
 
     function showAlert(message, type) {
