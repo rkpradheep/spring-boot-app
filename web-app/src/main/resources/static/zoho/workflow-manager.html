@@ -1216,7 +1216,7 @@
 
     function ensureOptions(product) {
         if (!productOptions[product]) {
-            productOptions[product] = { buildMode: 'master', branchName: '', enableChannelMapping: false, channelName: '' };
+            productOptions[product] = { buildMode: 'master', branchName: '', enableChannelMapping: true, channelName: '' };
         } else if (!productOptions[product].buildMode) {
             productOptions[product].buildMode = 'master';
         }
@@ -1226,11 +1226,10 @@
     function setBuildMode(product, mode) {
         const opt = ensureOptions(product);
         opt.buildMode = mode;
-        // Master build: cannot take branch or channel mapping. Clear everything.
+        // Master build: cannot take branch name. Clear it, and default channel mapping on.
         if (mode === 'master') {
             opt.branchName = '';
-            opt.enableChannelMapping = false;
-            opt.channelName = '';
+            opt.enableChannelMapping = true;
         }
         renderProductOptions();
     }
@@ -1275,7 +1274,7 @@
                           oninput="productOptions['${product}'].branchName = this.value; this.classList.remove('invalid');" />`
                 : '<span></span>';
 
-            const channelCheckbox = (isBranch && !server)
+            const channelCheckbox = (!server)
                 ? `<label title="Enable channel mapping">
                      <input type="checkbox"
                             ${opt.enableChannelMapping ? 'checked' : ''}
@@ -1456,14 +1455,13 @@
         const errors = [];
         selectedProducts.forEach(p => {
             const o = productOptions[p] || {};
-            if (o.buildMode !== 'branch') return;
 
-            if (!o.branchName || !o.branchName.trim()) {
+            if (o.buildMode === 'branch' && (!o.branchName || !o.branchName.trim())) {
                 errors.push(`Branch name required for ${p}`);
                 const el = document.querySelector(`input[data-role="branch-input"][data-product="${p}"]`);
                 if (el) el.classList.add('invalid');
             }
-            if (!isServerRepo(p) && o.enableChannelMapping && (!o.channelName || !o.channelName.trim())) {
+            if (o.buildMode === 'branch' && !isServerRepo(p) && o.enableChannelMapping && (!o.channelName || !o.channelName.trim())) {
                 errors.push(`Channel name required for ${p} (channel mapping is enabled)`);
                 const el = document.querySelector(`input[data-role="channel-input"][data-product="${p}"]`);
                 if (el) el.classList.add('invalid');
