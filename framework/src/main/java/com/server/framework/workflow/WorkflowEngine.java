@@ -189,7 +189,12 @@ import java.util.logging.Logger;
 			if(result != null)
 			{
 				((Map)instance.getContext()).put("error", result.getPayload().get("error"));
-				workflowService.saveInstance(instance);
+				WorkflowInstance saved = workflowService.saveInstance(instance);
+				if(saved.getStatus() != WorkflowStatus.RUNNING)
+				{
+					LOGGER.info("Workflow " + instance.getReferenceID() + " is " + saved.getStatus() + " after step execution; dropping event " + result.getEventType());
+					return;
+				}
 				processEvent(instance.getReferenceID(), result);
 			}
 			else

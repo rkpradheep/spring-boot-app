@@ -30,7 +30,7 @@ public class WorkflowService
 	@Autowired
 	private WorkflowEventRepository workflowEventRepository;
 
-	public void saveInstance(WorkflowInstance instance)
+	public WorkflowInstance saveInstance(WorkflowInstance instance)
 	{
 		try
 		{
@@ -40,6 +40,11 @@ public class WorkflowService
 			if(existingEntityOpt.isPresent())
 			{
 				entity = existingEntityOpt.get();
+				if(WorkflowStatus.valueOf(entity.getStatus()) == WorkflowStatus.CANCELLED)
+				{
+					LOGGER.info("Skipping save for instance " + instance.getReferenceID() + "; workflow is CANCELLED");
+					return convertToModel(entity);
+				}
 				updateEntityFromInstance(entity, instance);
 			}
 			else
@@ -49,9 +54,8 @@ public class WorkflowService
 			}
 
 			entity.updateLastUpdateTime();
-
 			workflowInstanceRepository.save(entity);
-
+			return convertToModel(entity);
 		}
 		catch(Exception e)
 		{
