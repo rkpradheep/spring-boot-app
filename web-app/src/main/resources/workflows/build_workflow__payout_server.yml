@@ -27,10 +27,17 @@ steps:
   MIGRATION_POLL_LOCAL:   { action: migrationLocalPollStep }
   MIGRATION_POLL_PRE:     { action: migrationPrePollStep }
 
-  SD_CSEZ_BUILD_UPDATE:   { action: SDCsezBuildUpdateStep }
-  SD_LOCAL_BUILD_UPDATE:  { action: SDLocalBuildUpdateStep }
-  SD_PRE_BUILD_UPDATE:    { action: SDPreBuildUpdateStep }
-  SD_IN_BUILD_UPLOAD:     { action: SDINBuildUploadStep }
+  # SD upload steps flip to their *_INPROGRESS counterpart once the SD API accepts the upload;
+  # the suffixed state maps to the same step class so poll() takes over from there. This keeps
+  # the UI from confusing an in-flight poll with an open migration/move gate.
+  SD_CSEZ_BUILD_UPDATE:               { action: SDCsezBuildUpdateStep }
+  SD_CSEZ_BUILD_UPDATE_INPROGRESS:    { action: SDCsezBuildUpdateStep }
+  SD_LOCAL_BUILD_UPDATE:              { action: SDLocalBuildUpdateStep }
+  SD_LOCAL_BUILD_UPDATE_INPROGRESS:   { action: SDLocalBuildUpdateStep }
+  SD_PRE_BUILD_UPDATE:                { action: SDPreBuildUpdateStep }
+  SD_PRE_BUILD_UPDATE_INPROGRESS:     { action: SDPreBuildUpdateStep }
+  SD_IN_BUILD_UPLOAD:                 { action: SDINBuildUploadStep }
+  SD_IN_BUILD_UPLOAD_INPROGRESS:      { action: SDINBuildUploadStep }
 
   MOVE_TO_PRE_GATE:       { action: moveToPreGateStep }
   MOVE_TO_IN_GATE:        { action: moveToInGateStep }
@@ -63,7 +70,8 @@ transitions:
   - { from: MIGRATION_INIT_CSEZ,  event: CONTINUE_MIGRATION,   to: MIGRATION_POLL_CSEZ }
   - { from: MIGRATION_INIT_CSEZ,  event: ABORT_MIGRATION,      to: MIGRATION_POLL_CSEZ }
   - { from: MIGRATION_POLL_CSEZ,  event: SD_CSEZ_BUILD_UPDATE, to: SD_CSEZ_BUILD_UPDATE }
-  - { from: SD_CSEZ_BUILD_UPDATE, event: SD_CSEZ_COMPLETED,    to: MIGRATION_GATE_LOCAL }
+  - { from: SD_CSEZ_BUILD_UPDATE,            event: SD_CSEZ_COMPLETED, to: MIGRATION_GATE_LOCAL }
+  - { from: SD_CSEZ_BUILD_UPDATE_INPROGRESS, event: SD_CSEZ_COMPLETED, to: MIGRATION_GATE_LOCAL }
 
   # --- LOCAL ---
   - { from: MIGRATION_GATE_LOCAL,  event: SD_LOCAL_BUILD_UPDATE, to: SD_LOCAL_BUILD_UPDATE }
@@ -71,7 +79,8 @@ transitions:
   - { from: MIGRATION_INIT_LOCAL,  event: CONTINUE_MIGRATION,    to: MIGRATION_POLL_LOCAL }
   - { from: MIGRATION_INIT_LOCAL,  event: ABORT_MIGRATION,       to: MIGRATION_POLL_LOCAL }
   - { from: MIGRATION_POLL_LOCAL,  event: SD_LOCAL_BUILD_UPDATE, to: SD_LOCAL_BUILD_UPDATE }
-  - { from: SD_LOCAL_BUILD_UPDATE, event: SD_LOCAL_COMPLETED,    to: MOVE_TO_PRE_GATE }
+  - { from: SD_LOCAL_BUILD_UPDATE,            event: SD_LOCAL_COMPLETED, to: MOVE_TO_PRE_GATE }
+  - { from: SD_LOCAL_BUILD_UPDATE_INPROGRESS, event: SD_LOCAL_COMPLETED, to: MOVE_TO_PRE_GATE }
 
   # --- Move to Pre + Pre build ---
   # MoveToPreGateStep looks up "MOVE_TO_PRE_APPROVED" in the YAML and pre-stages MIGRATION_GATE_PRE
@@ -82,11 +91,13 @@ transitions:
   - { from: MIGRATION_INIT_PRE,  event: CONTINUE_MIGRATION,   to: MIGRATION_POLL_PRE }
   - { from: MIGRATION_INIT_PRE,  event: ABORT_MIGRATION,      to: MIGRATION_POLL_PRE }
   - { from: MIGRATION_POLL_PRE,  event: SD_PRE_BUILD_UPDATE,  to: SD_PRE_BUILD_UPDATE }
-  - { from: SD_PRE_BUILD_UPDATE, event: SD_PRE_COMPLETED,     to: MOVE_TO_IN_GATE }
+  - { from: SD_PRE_BUILD_UPDATE,            event: SD_PRE_COMPLETED, to: MOVE_TO_IN_GATE }
+  - { from: SD_PRE_BUILD_UPDATE_INPROGRESS, event: SD_PRE_COMPLETED, to: MOVE_TO_IN_GATE }
 
   # --- Move to IN + final upload ---
   - { from: MOVE_TO_IN_GATE,     event: MOVE_TO_IN_APPROVED,  to: SD_IN_BUILD_UPLOAD }
-  - { from: SD_IN_BUILD_UPLOAD,  event: WORKFLOW_COMPLETED,   to: WORKFLOW_COMPLETED, terminal: true }
+  - { from: SD_IN_BUILD_UPLOAD,            event: WORKFLOW_COMPLETED, to: WORKFLOW_COMPLETED, terminal: true }
+  - { from: SD_IN_BUILD_UPLOAD_INPROGRESS, event: WORKFLOW_COMPLETED, to: WORKFLOW_COMPLETED, terminal: true }
 
   # --- Next product iteration / terminate ---
   - { from: NEXT_PRODUCT, event: BUILD_STARTED,      to: BUILD_INITIATION }

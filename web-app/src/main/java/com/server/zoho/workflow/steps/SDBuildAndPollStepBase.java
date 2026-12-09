@@ -1,6 +1,7 @@
 package com.server.zoho.workflow.steps;
 
 import com.server.framework.common.CommonService;
+import com.server.framework.service.WorkflowService;
 import com.server.framework.workflow.WorkflowEngine;
 import com.server.framework.workflow.definition.WorkFlowCommonEventType;
 import com.server.framework.workflow.definition.WorkflowStep;
@@ -40,8 +41,11 @@ public abstract class SDBuildAndPollStepBase extends WorkflowStep
 
 	@Autowired protected BuildProductService buildProductService;
 	@Autowired @Lazy protected WorkflowEngine workflowEngine;
+	@Autowired protected WorkflowService workflowService;
 
 	private static final long POLL_INTERVAL_MS = 60_000L;
+	/** Suffix appended to the current state once the SD upload is accepted and we're polling. */
+	public static final String IN_PROGRESS_SUFFIX = "_INPROGRESS";
 
 	protected SDBuildAndPollStepBase()
 	{
@@ -206,7 +210,17 @@ public abstract class SDBuildAndPollStepBase extends WorkflowStep
 
 			markBuildInitiated(productId);
 
-			LOGGER.info("SD " + getRegionLabel() + " initiated for monitorId=" + monitorId + ", sdBuildId=" + sdBuildId);
+			// Once the SD upload is accepted, flip to a distinct "_INPROGRESS" state so the UI cannot
+			// mistake polling for an open gate. The matching YAML entry maps this suffixed state back
+			// to the same step so poll() picks up from here. Idempotent if already suffixed (retry).
+			String base = instance.getCurrentState();
+			if(base != null && !base.endsWith(IN_PROGRESS_SUFFIX))
+			{
+				instance.setCurrentState(base + IN_PROGRESS_SUFFIX);
+			}
+			workflowService.saveInstance(instance);
+
+			LOGGER.info("SD " + getRegionLabel() + " initiated for monitorId=" + monitorId + ", sdBuildId=" + sdBuildId + ", state=" + instance.getCurrentState());
 			workflowEngine.scheduleNextTick(instance.getReferenceID(), POLL_INTERVAL_MS);
 			return null;
 		}
@@ -245,7 +259,7 @@ public abstract class SDBuildAndPollStepBase extends WorkflowStep
 
 		if(overallStatus.equalsIgnoreCase("Failed") || isKilled)
 		{
-			String msg = "Build update failed in " + getRegionLabel() + buildUrlMessage + (isKilled ? "\n\nReason: Build was aborted" : "");
+			String msg = "Build update failed in " + sdProductName + " " + getRegionLabel() + buildUrlMessage + (isKilled ? "\n\nReason: Build was aborted" : "");
 			String mention = StringUtils.isNotEmpty(buildOwnerEmail) ? "\n\nPlease check {@" + buildOwnerEmail + "}" : "\n\nPlease check {@participants}";
 
 			ZohoService.sendRetryBuildWorkflowMessage(ctx, msg + mention);
@@ -273,7 +287,7 @@ public abstract class SDBuildAndPollStepBase extends WorkflowStep
 		// Completed.
 		ctx.remove("sdBuildId");
 
-		String successMessage = "Build deployed successfully in " + getRegionLabel() + buildUrlMessage + "\n\nPlease start the testing {@participants}";
+		String successMessage = "Build deployed successfully in " + sdProductName + " " + getRegionLabel() + buildUrlMessage + "\n\nPlease start the testing {@participants}";
 		ZohoService.createOrSendMessageToThread(CommonService.getDefaultChannelUrl(), messageID, serverRepoName, gitlabIssueID, "MASTER BUILD", successMessage);
 
 		ProductConfig product = ProductRegistry.byRepoName(serverRepoName);

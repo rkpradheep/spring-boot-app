@@ -78,7 +78,7 @@ public class BuildInitiationStep extends WorkflowStep
 
 				//ZohoService.createOrSendMessageToThread(CommonService.getDefaultChannelUrl(), context, "MASTER BUILD", "*[ " + productName + " ]* Build started");
 
-				return new WorkflowEvent(BuildEventType.BUILD_STARTED, Map.of("buildId", response.getBuildLogId(), "message", response.getMessage()));
+				return new WorkflowEvent(BuildEventType.BUILD_STARTED, Map.of("buildId", response.getBuildLogId(), "message", response.getMessage(), "productName", productName));
 			}
 			else
 			{

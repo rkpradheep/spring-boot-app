@@ -17,6 +17,7 @@ import com.server.zoho.ProductConfig;
 import com.server.zoho.ZohoService;
 import com.server.zoho.product.CliqButtonBuilder;
 import com.server.zoho.product.CliqButtonConfig;
+import com.server.zoho.product.WorkflowActionLinks;
 import com.server.zoho.product.ProductRegistry;
 import com.server.zoho.product.SdConfig;
 import com.server.zoho.workflow.steps.WorkflowStepUtils;
@@ -274,10 +275,15 @@ public abstract class MigrationInitStepBase extends WorkflowStep
 		List<CliqButtonConfig> buttons = List.of(continueBtn, abortBtn);
 		String confirmation = "*" + getStageLabel() + " META DATA MIGRATION*" + WorkflowStepUtils.userAttribution(ctx) + "\n\n" + CliqButtonBuilder.markdown(buttons);
 
-		JSONObject refs = CliqButtonBuilder.references(buttons, b ->
-			"Continue".equals(b.getLabel())
-				? workflowRef + "?expected_state=" + expectedState + "&action=CONTINUE_MIGRATION"
-				: workflowRef + "?expected_state=" + expectedState + "&action=ABORT_MIGRATION");
+		JSONObject refs = WorkflowActionLinks.useInvokeFunction()
+			? CliqButtonBuilder.references(buttons, b ->
+				"Continue".equals(b.getLabel())
+					? workflowRef + "?expected_state=" + expectedState + "&action=CONTINUE_MIGRATION"
+					: workflowRef + "?expected_state=" + expectedState + "&action=ABORT_MIGRATION")
+			: CliqButtonBuilder.referencesOpenUrl(buttons, b ->
+				"Continue".equals(b.getLabel())
+					? WorkflowActionLinks.resumeUrl(workflowRef, expectedState, java.util.Map.of("action", "CONTINUE_MIGRATION", "label", b.getLabel()))
+					: WorkflowActionLinks.resumeUrl(workflowRef, expectedState, java.util.Map.of("action", "ABORT_MIGRATION", "label", b.getLabel())));
 		ZohoService.createOrSendMessageToThread(CommonService.getDefaultChannelUrl(), messageID, null, null, "MASTER BUILD", confirmation, refs);
 	}
 

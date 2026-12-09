@@ -67,7 +67,7 @@ public class MilestoneCreationStep extends WorkflowStep
 		{
 			LOGGER.info("Skipping milestone creation for product " + product.getProductName() + " (channel mapping not requested)");
 			instance.setVariable("productName", product.getProductName());
-			return new WorkflowEvent(BuildEventType.MILESTONE_SKIPPED, Map.of("message", "Milestone creation skipped"));
+			return new WorkflowEvent(BuildEventType.MILESTONE_SKIPPED, Map.of("message", "Milestone creation skipped", "productName", product.getProductName()));
 		}
 
 		try
@@ -115,7 +115,7 @@ public class MilestoneCreationStep extends WorkflowStep
 			// Server products run through the product's SD pipeline; non-server products go to channel mapping.
 			// Each per-product workflow YAML routes MILESTONE_CREATED to its own first SD stage.
 			BuildEventType next = productConfig.isServerRepo() ? BuildEventType.MILESTONE_CREATED : BuildEventType.CHANNEL_MAPPING;
-			return new WorkflowEvent(next, Map.of("milestoneVersion", releaseVersion));
+			return new WorkflowEvent(next, Map.of("milestoneVersion", releaseVersion, "productName", product.getProductName()));
 
 		}
 		catch(Exception e)

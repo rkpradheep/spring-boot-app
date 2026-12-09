@@ -1,0 +1,629 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Workflow Action</title>
+    <link rel="stylesheet" href="/css/loading.css" />
+    <script src="/js/common.js"></script>
+    <style>
+        :root {
+            --bg: #0b1220;
+            --bg-grad-1: #0f172a;
+            --bg-grad-2: #1e1b4b;
+            --panel: #111a2e;
+            --panel-2: #0e1628;
+            --border: #1f2a44;
+            --border-2: #283655;
+            --text: #e2e8f0;
+            --text-muted: #94a3b8;
+            --accent: #38bdf8;
+            --accent-strong: #0ea5e9;
+            --success: #22c55e;
+            --warn: #f59e0b;
+            --danger: #ef4444;
+            --danger-strong: #dc2626;
+            --neutral: #475569;
+        }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: radial-gradient(1200px 600px at 10% -10%, #1e3a8a33, transparent 60%),
+                        radial-gradient(1200px 600px at 110% 10%, #7c3aed33, transparent 60%),
+                        linear-gradient(135deg, var(--bg-grad-1) 0%, var(--bg-grad-2) 100%);
+            min-height: 100vh;
+            padding: 40px 20px;
+            color: var(--text);
+        }
+        .card {
+            max-width: 780px;
+            margin: 0 auto;
+            background: var(--panel);
+            border: 1px solid var(--border);
+            border-radius: 14px;
+            box-shadow: 0 20px 50px rgba(0,0,0,0.45);
+            overflow: hidden;
+        }
+        .card-header {
+            background: linear-gradient(135deg, #0ea5e933 0%, #7c3aed33 100%);
+            border-bottom: 1px solid var(--border);
+            padding: 24px 28px;
+        }
+        .card-header h1 { font-size: 1.6em; font-weight: 500; margin-bottom: 4px; letter-spacing: 0.2px; }
+        .card-header .sub { color: var(--text-muted); font-size: 0.9em; }
+        .card-body { padding: 24px 28px; }
+
+        .section-title {
+            font-size: 0.78em;
+            text-transform: uppercase;
+            letter-spacing: 1.2px;
+            color: var(--text-muted);
+            margin: 18px 0 10px;
+        }
+
+        .row { display: flex; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid var(--border); font-size: 0.95em; }
+        .row:last-child { border-bottom: none; }
+        .row .k { color: var(--text-muted); }
+        .row .v { color: var(--text); font-weight: 600; word-break: break-all; text-align: right; max-width: 60%; }
+
+        .status-badge {
+            display: inline-block;
+            padding: 3px 10px;
+            border-radius: 12px;
+            font-size: 0.75em;
+            font-weight: 700;
+            letter-spacing: 0.4px;
+            text-transform: uppercase;
+        }
+        .s-RUNNING   { background: #065f4633; color: #4ade80; border: 1px solid #22c55e55; }
+        .s-PAUSED    { background: #78350f33; color: #fbbf24; border: 1px solid #f59e0b55; }
+        .s-FAILED    { background: #7f1d1d33; color: #f87171; border: 1px solid #ef444455; }
+        .s-COMPLETED { background: #0e749033; color: #22d3ee; border: 1px solid #06b6d455; }
+        .s-CANCELLED { background: #33415533; color: #94a3b8; border: 1px solid #47556955; }
+
+        .progress-wrap {
+            background: var(--panel-2);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 14px 16px;
+            margin-top: 6px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            cursor: pointer;
+            transition: border-color 0.15s ease, background 0.15s ease;
+        }
+        .progress-wrap:hover { border-color: var(--accent-strong); background: #0f1a30; }
+        .progress-summary {
+            color: var(--text-muted);
+            font-size: 0.9em;
+            line-height: 1.4;
+        }
+        .progress-summary b { color: var(--text); }
+        .progress-bar-outer {
+            flex: 1;
+            height: 8px;
+            background: var(--border);
+            border-radius: 4px;
+            overflow: hidden;
+            min-width: 100px;
+            max-width: 240px;
+        }
+        .progress-bar-inner {
+            height: 100%;
+            background: linear-gradient(90deg, var(--accent), var(--success));
+            transition: width 0.4s ease;
+        }
+        .progress-view-hint {
+            color: var(--accent);
+            font-size: 0.8em;
+            white-space: nowrap;
+            font-weight: 600;
+        }
+
+        /* Vertical timeline modal */
+        .modal-backdrop {
+            position: fixed; inset: 0;
+            background: rgba(2, 6, 23, 0.75);
+            backdrop-filter: blur(4px);
+            display: none;
+            align-items: flex-start;
+            justify-content: center;
+            z-index: 1000;
+            padding: 40px 20px;
+            overflow-y: auto;
+        }
+        .modal-backdrop.open { display: flex; }
+        .modal-card {
+            background: var(--panel);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            box-shadow: 0 20px 50px rgba(0,0,0,0.6);
+            width: 100%;
+            max-width: 600px;
+        }
+        .modal-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 18px 22px;
+            border-bottom: 1px solid var(--border);
+        }
+        .modal-head h2 { font-size: 1.15em; font-weight: 500; }
+        .modal-close {
+            background: transparent;
+            border: 1px solid var(--border-2);
+            color: var(--text-muted);
+            width: 32px; height: 32px;
+            border-radius: 50%;
+            cursor: pointer;
+            font-size: 1.2em;
+            line-height: 1;
+        }
+        .modal-close:hover { color: var(--text); border-color: var(--text-muted); }
+        .modal-body { padding: 22px; }
+
+        .vtimeline {
+            position: relative;
+            padding-left: 8px;
+        }
+        .vstep {
+            position: relative;
+            padding: 0 0 22px 36px;
+        }
+        .vstep:last-child { padding-bottom: 0; }
+        .vstep::before {
+            /* connector line */
+            content: '';
+            position: absolute;
+            left: 13px;
+            top: 26px;
+            bottom: -4px;
+            width: 2px;
+            background: var(--border-2);
+        }
+        .vstep:last-child::before { display: none; }
+        .vstep .vdot {
+            position: absolute;
+            left: 0;
+            top: 0;
+            width: 28px; height: 28px;
+            border-radius: 50%;
+            display: flex; align-items: center; justify-content: center;
+            background: var(--border);
+            color: var(--text-muted);
+            font-size: 0.75em;
+            font-weight: 700;
+            border: 2px solid var(--border-2);
+        }
+        .vstep.done .vdot    { background: var(--success); color: #052e16; border-color: #166534; }
+        .vstep.current .vdot { background: var(--accent); color: #082f49; border-color: var(--accent-strong); box-shadow: 0 0 0 4px #0ea5e92a; }
+        .vstep.failed .vdot  { background: var(--danger); color: #450a0a; border-color: var(--danger-strong); }
+        .vstep .vlabel {
+            font-size: 0.95em;
+            font-weight: 600;
+            color: var(--text);
+            margin-bottom: 2px;
+        }
+        .vstep .vmeta {
+            font-size: 0.8em;
+            color: var(--text-muted);
+        }
+        .vstep.pending .vlabel { color: var(--text-muted); }
+        .vstep.current .vlabel { color: var(--accent); }
+        .vstep .vproduct {
+            display: inline-block;
+            font-size: 0.72em;
+            background: #0ea5e91a;
+            color: var(--accent);
+            padding: 1px 8px;
+            border-radius: 10px;
+            margin-left: 8px;
+            vertical-align: middle;
+            border: 1px solid #0ea5e944;
+        }
+
+        .notice {
+            margin-top: 20px;
+            padding: 12px 14px;
+            border-radius: 8px;
+            font-size: 0.9em;
+            line-height: 1.5;
+            border-left: 3px solid;
+        }
+        .notice.info    { background: #0ea5e91f; color: #7dd3fc; border-color: #38bdf8; }
+        .notice.warn    { background: #f59e0b1f; color: #fcd34d; border-color: #f59e0b; }
+        .notice.error   { background: #ef44441f; color: #fca5a5; border-color: #ef4444; }
+        .notice.success { background: #22c55e1f; color: #86efac; border-color: #22c55e; }
+
+        .actions { margin-top: 22px; display: flex; gap: 10px; flex-wrap: wrap; }
+        .btn {
+            flex: 1 1 auto;
+            min-width: 120px;
+            padding: 12px 18px;
+            border: none;
+            border-radius: 8px;
+            font-size: 0.95em;
+            font-weight: 600;
+            cursor: pointer;
+            transition: transform 0.1s ease, box-shadow 0.15s ease, opacity 0.15s ease;
+            color: white;
+        }
+        .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+        .btn:not(:disabled):hover { transform: translateY(-1px); box-shadow: 0 6px 16px rgba(0,0,0,0.4); }
+        .btn-primary { background: linear-gradient(180deg, #0ea5e9, #0284c7); }
+        .btn-danger  { background: linear-gradient(180deg, #ef4444, #dc2626); }
+        .btn-ghost   { background: transparent; color: var(--text-muted); border: 1px solid var(--border-2); }
+
+        .spinner { text-align: center; padding: 40px; color: var(--text-muted); }
+
+        /* scrollbar for dark */
+        ::-webkit-scrollbar { height: 6px; width: 6px; }
+        ::-webkit-scrollbar-thumb { background: var(--border-2); border-radius: 3px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+    </style>
+</head>
+<body>
+<div class="card">
+    <div class="card-header">
+        <h1 id="pageTitle">Workflow Action</h1>
+        <div class="sub" id="pageSub">Loading…</div>
+    </div>
+    <div class="card-body">
+        <div class="section-title" id="progressSectionTitle">Stage Progress</div>
+        <div class="progress-wrap" id="progressWrap" onclick="openTimeline()" title="Click to view full timeline">
+            <div class="progress-summary" id="progressSummary">Loading…</div>
+            <div class="progress-bar-outer"><div class="progress-bar-inner" id="progressBar" style="width:0%"></div></div>
+            <div class="progress-view-hint">View timeline →</div>
+        </div>
+
+        <div class="section-title" id="detailSectionTitle">Details</div>
+        <div id="detail" class="spinner">Loading workflow…</div>
+
+        <div id="notice" style="display:none;"></div>
+        <div class="actions" id="actions" style="display:none;"></div>
+    </div>
+</div>
+
+<div class="modal-backdrop" id="timelineModal" onclick="if(event.target===this) closeTimeline()">
+    <div class="modal-card">
+        <div class="modal-head">
+            <h2 id="timelineTitle">Stage Timeline</h2>
+            <button class="modal-close" onclick="closeTimeline()">×</button>
+        </div>
+        <div class="modal-body">
+            <div class="vtimeline" id="vtimeline"></div>
+        </div>
+    </div>
+</div>
+
+<script>
+    const API_BASE = '/api/v1/zoho/workflow';
+    const params = new URLSearchParams(window.location.search);
+    const workflowId = params.get('workflowId');
+    const expectedState = params.get('expected_state');
+    const action = params.get('action');
+    const buttonLabel = params.get('label');
+
+    // Events that fire repeatedly (polling) — collapse to one node in the timeline.
+    const NOISY_EVENTS = new Set(['BUILD_STATUS_CHECK', 'MIGRATION_STATUS_CHECK', 'MIGRATION_POLL']);
+    // Events that mark workflow termination — shouldn't appear as "current" dot.
+    const TERMINAL_EVENTS = new Set(['WORKFLOW_COMPLETED', 'WORKFLOW_FAILED', 'WORKFLOW_CANCELLED']);
+
+    function el(id) { return document.getElementById(id); }
+
+    function prettify(s) {
+        if (!s) return '';
+        return s.split('_').map(w => w.charAt(0) + w.slice(1).toLowerCase()).join(' ');
+    }
+
+    function showNotice(kind, html) {
+        const n = el('notice');
+        n.className = 'notice ' + kind;
+        n.innerHTML = html;
+        n.style.display = 'block';
+    }
+
+    function setTitle(inst) {
+        el('pageTitle').textContent = inst ? 'Workflow Action — ' + inst.status : 'Workflow Action';
+        el('pageSub').textContent = 'Workflow #' + workflowId;
+    }
+
+    function renderInstance(inst) {
+        const rows = [
+            ['Instance ID', inst.instanceId || workflowId],
+            ['Current State', inst.currentState || '-'],
+            ['Status', '<span class="status-badge s-' + inst.status + '">' + inst.status + '</span>'],
+            ['Started', inst.startTime ? new Date(inst.startTime).toLocaleString() : '-'],
+            ['Last Update', inst.lastUpdateTime ? new Date(inst.lastUpdateTime).toLocaleString() : '-']
+        ];
+        if (expectedState) rows.push(['Expected State', expectedState]);
+        if (action) rows.push(['Requested Action', prettify(action)]);
+        if (inst.errorMessage) rows.push(['Error', inst.errorMessage]);
+
+        el('detail').innerHTML = rows
+            .map(r => '<div class="row"><span class="k">' + r[0] + '</span><span class="v">' + r[1] + '</span></div>')
+            .join('');
+    }
+
+    // Shared timeline state, built once from the loaded instance and used by both the summary and the modal.
+    let timelineSteps = [];
+    let timelineInstance = null;
+
+    function labelFor(step) {
+        const product = step.productName;
+        if (!product) return step.baseLabel;
+        return step.baseLabel + ' <span class="vproduct">' + product + '</span>';
+    }
+
+    // Events that never belong to a single product — don't attempt to tag them.
+    const WORKFLOW_SCOPE_EVENTS = new Set(['WORKFLOW_COMPLETED', 'WORKFLOW_FAILED', 'WORKFLOW_CANCELLED', 'NEXT_PRODUCT']);
+
+    // Given a timestamp and the ordered product list from /status, return the product that
+    // was active at that moment (its startTime <= ts and endTime is null or >= ts).
+    function productForTimestamp(ts, products) {
+        if (!ts || !Array.isArray(products) || products.length === 0) return null;
+        let match = null;
+        for (const p of products) {
+            if (!p.startTime || ts < p.startTime) continue;
+            if (p.endTime && ts > p.endTime) continue;
+            // Prefer the latest-starting matching product (in case of overlap or sequential windows).
+            if (!match || (p.startTime > match.startTime)) match = p;
+        }
+        // If nothing matched but there's a still-pending product, fall back to the last product
+        // that had started by this timestamp.
+        if (!match) {
+            for (const p of products) {
+                if (p.startTime && p.startTime <= ts) {
+                    if (!match || p.startTime > match.startTime) match = p;
+                }
+            }
+        }
+        return match ? match.productName : null;
+    }
+
+    function computeSteps(inst, products) {
+        const history = Array.isArray(inst.eventHistory) ? inst.eventHistory : [];
+        // Dedupe by (eventType + productName) so per-product milestones each show up once.
+        const seen = new Set();
+        const steps = [];
+        history.forEach(evt => {
+            const t = evt && evt.eventType;
+            if (!t || NOISY_EVENTS.has(t)) return;
+            // Prefer payload (set by newer step emissions); fall back to timestamp correlation.
+            let product = (evt.payload && evt.payload.productName) || null;
+            if (!product && !WORKFLOW_SCOPE_EVENTS.has(t)) {
+                product = productForTimestamp(evt.timestamp, products);
+            }
+            const key = product ? (t + '|' + product) : t;
+            if (seen.has(key)) return;
+            seen.add(key);
+            steps.push({
+                type: t,
+                baseLabel: prettify(t),
+                productName: product || null,
+                ts: evt.timestamp
+            });
+        });
+
+        const terminal = steps.find(s => TERMINAL_EVENTS.has(s.type));
+        const terminated = !!terminal;
+
+        // Add current-state node at the end if workflow is not terminated and not already present.
+        if (!terminated && inst.currentState) {
+            const asEvent = inst.currentState;
+            const lastSame = [...steps].reverse().find(s => s.type === asEvent);
+            // Current product for the live state: last product that has started.
+            let currentProduct = null;
+            if (Array.isArray(products) && !WORKFLOW_SCOPE_EVENTS.has(asEvent)) {
+                const started = products.filter(p => p.startTime);
+                if (started.length > 0) {
+                    started.sort((a, b) => a.startTime - b.startTime);
+                    currentProduct = started[started.length - 1].productName;
+                }
+            }
+            if (!lastSame) {
+                steps.push({ type: asEvent, baseLabel: prettify(asEvent), productName: currentProduct, ts: null, isCurrent: true });
+            } else {
+                lastSame.isCurrent = true;
+                if (!lastSame.productName && currentProduct) lastSame.productName = currentProduct;
+            }
+        }
+
+        return steps;
+    }
+
+    function renderProgress(inst, products) {
+        timelineInstance = inst;
+        timelineSteps = computeSteps(inst, products || []);
+
+        if (timelineSteps.length === 0) {
+            el('progressSummary').innerHTML = '<b>0</b> stages crossed yet.';
+            el('progressBar').style.width = '0%';
+            return;
+        }
+
+        const crossed = timelineSteps.filter(s => !s.isCurrent).length;
+        const total = timelineSteps.length;
+        const pct = total > 0 ? Math.round((crossed / total) * 100) : 0;
+        el('progressBar').style.width = pct + '%';
+
+        const terminated = TERMINAL_EVENTS.has(timelineSteps[timelineSteps.length - 1].type);
+        el('progressSummary').innerHTML =
+            '<b>' + crossed + '</b> of <b>' + total + '</b> stages crossed' +
+            (terminated ? ' · workflow <b>' + inst.status + '</b>' : (inst.currentState ? ' · currently at <b>' + prettify(inst.currentState) + '</b>' : ''));
+    }
+
+    function openTimeline() {
+        if (!timelineSteps.length) return;
+        const inst = timelineInstance;
+        const lastIdx = timelineSteps.length - 1;
+        const nodes = timelineSteps.map((s, i) => {
+            let cls = 'vstep';
+            if (inst.status === 'FAILED' && i === lastIdx) cls += ' failed';
+            else if (s.isCurrent) cls += ' current';
+            else cls += ' done';
+            const icon = cls.includes('done') ? '✓'
+                        : cls.includes('failed') ? '✕'
+                        : (i + 1);
+            const meta = s.ts ? new Date(s.ts).toLocaleString() : (s.isCurrent ? 'Current state' : '');
+            return (
+                '<div class="' + cls + '">' +
+                    '<div class="vdot">' + icon + '</div>' +
+                    '<div class="vlabel">' + labelFor(s) + '</div>' +
+                    '<div class="vmeta">' + meta + '</div>' +
+                '</div>'
+            );
+        }).join('');
+        el('vtimeline').innerHTML = nodes;
+        el('timelineTitle').textContent = 'Stage Timeline';
+        el('timelineModal').classList.add('open');
+        document.body.style.overflow = 'hidden';
+    }
+
+    function closeTimeline() {
+        el('timelineModal').classList.remove('open');
+        document.body.style.overflow = '';
+    }
+
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeTimeline(); });
+
+    function buildActions(inst) {
+        const list = [];
+
+        if (inst.status === 'PAUSED') {
+            const danger = action === 'ABORT_MIGRATION' || action === 'SKIP_MIGRATION';
+            list.push({
+                label: buttonLabel || (action ? prettify(action) : 'Resume'),
+                op: 'resume',
+                btnClass: danger ? 'btn-danger' : 'btn-primary'
+            });
+            list.push({ label: 'Cancel Workflow', op: 'stop', btnClass: 'btn-danger', confirm: 'Cancel this workflow? Pending products will be marked cancelled.' });
+        } else if (inst.status === 'FAILED') {
+            list.push({ label: 'Retry', op: 'retry', btnClass: 'btn-primary' });
+        } else if (inst.status === 'RUNNING') {
+            list.push({ label: 'Cancel Workflow', op: 'stop', btnClass: 'btn-danger', confirm: 'Cancel this workflow? Pending products will be marked cancelled.' });
+        }
+        return list;
+    }
+
+    async function load() {
+        if (!workflowId) {
+            el('detail').innerHTML = '';
+            el('progressWrap').style.display = 'none';
+            showNotice('error', 'Missing workflowId in URL.');
+            return;
+        }
+        try {
+            const [instRes, statusRes] = await Promise.all([
+                fetch(API_BASE + '/instances/' + encodeURIComponent(workflowId)),
+                fetch(API_BASE + '/status/' + encodeURIComponent(workflowId))
+            ]);
+            const body = await instRes.json();
+            if (!instRes.ok || !body.data) {
+                setTitle(null);
+                el('detail').innerHTML = '';
+                el('progressWrap').style.display = 'none';
+                showNotice('error', (body && body.message) ? body.message : 'Workflow not found.');
+                return;
+            }
+            const inst = body.data;
+
+            if (expectedState && inst.currentState !== expectedState) {
+                document.querySelector('.card-header').style.display = 'none';
+                el('progressSectionTitle').style.display = 'none';
+                el('progressWrap').style.display = 'none';
+                el('detailSectionTitle').style.display = 'none';
+                el('detail').style.display = 'none';
+                el('actions').style.display = 'none';
+                showNotice('error', 'This link is no longer valid');
+                return;
+            }
+
+            let products = [];
+            if (statusRes.ok) {
+                try {
+                    const sBody = await statusRes.json();
+                    if (sBody && sBody.data && Array.isArray(sBody.data.products)) products = sBody.data.products;
+                } catch (_) { /* status is advisory only */ }
+            }
+            setTitle(inst);
+            renderProgress(inst, products);
+            renderInstance(inst);
+
+            const actions = buildActions(inst);
+
+            const actionsDiv = el('actions');
+            const buttons = ['<button class="btn btn-ghost" onclick="window.close()">Close</button>'];
+            actions.forEach((a, idx) => {
+                const attrs = [
+                    'class="btn ' + a.btnClass + '"',
+                    'data-op="' + a.op + '"',
+                    'data-idx="' + idx + '"',
+                    'onclick="performAction(this)"'
+                ];
+                if (a.disabled) attrs.push('disabled');
+                if (a.confirm) attrs.push('data-confirm="' + a.confirm.replace(/"/g, '&quot;') + '"');
+                buttons.push('<button ' + attrs.join(' ') + '>' + a.label + '</button>');
+            });
+            actionsDiv.innerHTML = buttons.join('');
+            actionsDiv.style.display = 'flex';
+
+            if (actions.length === 0) {
+                showNotice('info', 'No actions available for this workflow in <b>' + inst.status + '</b> state.');
+            }
+        } catch (e) {
+            setTitle(null);
+            el('detail').innerHTML = '';
+            el('progressWrap').style.display = 'none';
+            showNotice('error', 'Failed to load workflow: ' + e.message);
+        }
+    }
+
+    async function performAction(btn) {
+        const op = btn.dataset.op;
+        const confirmMsg = btn.dataset.confirm;
+        if (confirmMsg && !confirm(confirmMsg)) return;
+
+        const originalLabel = btn.textContent;
+        btn.disabled = true;
+        btn.textContent = 'Working…';
+        try {
+            let url;
+            if (op === 'resume') {
+                const q = new URLSearchParams();
+                if (expectedState) q.set('expected_state', expectedState);
+                if (action) q.set('action', action);
+                url = API_BASE + '/instances/' + encodeURIComponent(workflowId) + '/resume' + (q.toString() ? '?' + q.toString() : '');
+            } else if (op === 'retry') {
+                url = API_BASE + '/instances/' + encodeURIComponent(workflowId) + '/retry';
+            } else if (op === 'stop') {
+                url = API_BASE + '/build/stop/' + encodeURIComponent(workflowId);
+            } else {
+                showNotice('error', 'Unknown op: ' + op);
+                btn.disabled = false;
+                btn.textContent = originalLabel;
+                return;
+            }
+            const res = await fetch(url, { method: 'POST' });
+            const body = await res.json().catch(() => ({}));
+            if (res.ok) {
+                showNotice('success', (body.message || 'Action completed.') + ' You can close this tab.');
+                document.querySelectorAll('#actions button[data-op]').forEach(b => { b.disabled = true; });
+            } else {
+                showNotice('error', (body.message || ('Request failed with status ' + res.status)));
+                btn.disabled = false;
+                btn.textContent = originalLabel;
+            }
+        } catch (e) {
+            showNotice('error', 'Request error: ' + e.message);
+            btn.disabled = false;
+            btn.textContent = originalLabel;
+        }
+    }
+
+    load();
+</script>
+</body>
+</html>

@@ -605,6 +605,28 @@
             box-shadow: 0 5px 15px rgba(52, 152, 219, 0.4);
         }
 
+        .collapse-toggle {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            background: transparent;
+            color: #2980b9;
+            border: none;
+            padding: 6px 2px;
+            font-size: 0.95em;
+            font-weight: 600;
+            cursor: pointer;
+            text-transform: none;
+            letter-spacing: 0.3px;
+        }
+        .collapse-toggle:hover { color: #1f6391; }
+        .collapse-toggle .chev {
+            display: inline-block;
+            transition: transform 0.2s ease;
+            font-size: 0.8em;
+        }
+        .collapse-toggle.open .chev { transform: rotate(90deg); }
+
         .btn:disabled {
             background: #95a5a6;
             cursor: not-allowed;
@@ -648,6 +670,8 @@
             transform: translateY(-5px);
             box-shadow: 0 10px 25px rgba(0,0,0,0.1);
         }
+
+        .instance-card.clickable { cursor: pointer; }
 
         .instance-header {
             display: flex;
@@ -1011,6 +1035,147 @@
                 grid-template-columns: repeat(2, 1fr);
             }
         }
+
+        /* ===== Dark theme override ===== */
+        :root {
+            --bg-grad-1: #0f172a;
+            --bg-grad-2: #1e1b4b;
+            --panel: #111a2e;
+            --panel-2: #0e1628;
+            --panel-3: #0a1222;
+            --border: #1f2a44;
+            --border-2: #283655;
+            --text: #e2e8f0;
+            --text-muted: #94a3b8;
+            --accent: #38bdf8;
+            --accent-strong: #0ea5e9;
+        }
+        body {
+            background: radial-gradient(1200px 600px at 10% -10%, #1e3a8a33, transparent 60%),
+                        radial-gradient(1200px 600px at 110% 10%, #7c3aed33, transparent 60%),
+                        linear-gradient(135deg, var(--bg-grad-1) 0%, var(--bg-grad-2) 100%) !important;
+            color: var(--text);
+        }
+        .container {
+            background: var(--panel) !important;
+            border: 1px solid var(--border);
+            box-shadow: 0 20px 50px rgba(0,0,0,0.5) !important;
+        }
+        .header {
+            background: linear-gradient(135deg, #0ea5e933 0%, #7c3aed33 100%) !important;
+            border-bottom: 1px solid var(--border);
+        }
+        .section-title { color: var(--text) !important; border-bottom-color: var(--accent-strong) !important; }
+        .workflow-form, .product-selection, .product-options-panel, .selected-products-display, .product-status-container {
+            background: var(--panel-2) !important;
+            border-color: var(--border) !important;
+            color: var(--text);
+        }
+        .form-group label { color: var(--text-muted) !important; }
+        .form-group input, .form-group select,
+        .product-option-row input[type="text"],
+        .migration-details input[type="text"] {
+            background: var(--panel-3) !important;
+            border-color: var(--border-2) !important;
+            color: var(--text) !important;
+        }
+        .form-group input::placeholder,
+        .product-option-row input::placeholder,
+        .migration-details input::placeholder { color: #64748b; }
+        .form-group input:focus, .form-group select:focus {
+            border-color: var(--accent) !important;
+            box-shadow: 0 0 0 3px #38bdf833 !important;
+        }
+        .group-tabs { border-bottom-color: var(--border) !important; }
+        .group-tab { color: var(--text-muted) !important; }
+        .group-tab:hover { color: var(--accent) !important; }
+        .group-tab.active { color: var(--accent) !important; border-bottom-color: var(--accent) !important; }
+        .group-tab .count { background: #0ea5e922 !important; color: var(--accent) !important; }
+        .group-tab.active .count { background: var(--accent) !important; color: #052f49 !important; }
+        .product-item {
+            background: #0ea5e91a !important;
+            color: var(--accent) !important;
+            border: 1px solid #0ea5e944 !important;
+        }
+        .product-item:hover { background: #0ea5e933 !important; }
+        .product-item.selected { background: var(--accent-strong) !important; color: #052f49 !important; border-color: var(--accent-strong) !important; }
+        .selected-product-item {
+            background: var(--panel-3) !important;
+            border: 1px solid var(--border) !important;
+            color: var(--text);
+        }
+        .selected-product-item:hover { background: #0f1b33 !important; }
+        .selected-products-header strong { color: var(--text) !important; }
+        .product-option-row { background: var(--panel-3) !important; border: 1px solid var(--border) !important; color: var(--text); }
+        .product-option-row .pname { color: var(--text) !important; }
+        .product-option-row .pname.server { color: #c084fc !important; }
+        .product-options-panel h4 { color: var(--text) !important; }
+        .migration-row, .migration-details label { color: var(--text) !important; }
+        .instance-card {
+            background: var(--panel-2) !important;
+            border-color: var(--border) !important;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.35) !important;
+        }
+        .instance-card:hover { box-shadow: 0 10px 25px rgba(0,0,0,0.5) !important; }
+        .instance-id { color: var(--text) !important; }
+        .instance-details, .instance-details div, .instance-details strong { color: var(--text) !important; }
+        .instance-details { color: var(--text-muted) !important; }
+        .instance-details strong { color: var(--text) !important; }
+        .product-status-item { background: var(--panel-3) !important; border-color: var(--border) !important; color: var(--text); }
+        .product-info .product-name { color: var(--text) !important; }
+        .product-info .product-status { color: var(--text-muted) !important; }
+        .product-details, .product-details > div { color: var(--text-muted) !important; }
+        .progress-steps { background: transparent !important; }
+        .progress-steps .step { color: var(--text-muted) !important; }
+        .progress-steps .step.completed { color: #22c55e !important; }
+        .status-badge.status-running   { background: #065f4633 !important; color: #4ade80 !important; border: 1px solid #22c55e55; }
+        .status-badge.status-completed { background: #0e749033 !important; color: #22d3ee !important; border: 1px solid #06b6d455; }
+        .status-badge.status-failed    { background: #7f1d1d33 !important; color: #f87171 !important; border: 1px solid #ef444455; }
+        .status-badge.status-cancelled { background: #33415533 !important; color: #94a3b8 !important; border: 1px solid #47556955; }
+        .status-badge.status-suspended { background: #78350f33 !important; color: #fbbf24 !important; border: 1px solid #f59e0b55; }
+        /* Modal (if used anywhere) */
+        .modal-content { background: var(--panel) !important; color: var(--text); border: 1px solid var(--border); }
+        .modal-header { border-bottom-color: var(--border) !important; color: var(--text); }
+        /* Scrollbar */
+        ::-webkit-scrollbar { height: 8px; width: 8px; }
+        ::-webkit-scrollbar-thumb { background: var(--border-2); border-radius: 4px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+
+        /* Workflow table */
+        .workflow-instances { background: transparent !important; padding: 0 !important; box-shadow: none !important; }
+        .wf-table {
+            width: 100%;
+            border-collapse: separate;
+            border-spacing: 0;
+            background: var(--panel-2);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            overflow: hidden;
+            font-size: 0.92em;
+        }
+        .wf-table thead th {
+            background: #0a1222;
+            color: var(--text-muted);
+            text-align: left;
+            padding: 11px 14px;
+            font-weight: 600;
+            font-size: 0.78em;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            border-bottom: 1px solid var(--border);
+            white-space: nowrap;
+        }
+        .wf-table tbody td {
+            padding: 12px 14px;
+            color: var(--text);
+            border-bottom: 1px solid var(--border);
+            vertical-align: middle;
+        }
+        .wf-table tbody tr:last-child td { border-bottom: none; }
+        .wf-row { cursor: pointer; transition: background 0.1s ease; }
+        .wf-row:hover td { background: #152140; }
+        .wf-table .mono { font-family: ui-monospace, 'SF Mono', Menlo, monospace; color: var(--text-muted); font-size: 0.9em; }
+        .wf-table .err-cell { max-width: 320px; color: #fca5a5; }
     </style>
 </head>
 <body>
@@ -1023,11 +1188,11 @@
     <div class="content">
 
         <button class="btn" id="startPayoutAutoBuild" onclick="startAutoBuildForPayout()">
-            Trigger Automatic Payout Build
+            Initiate Payout Master Build
         </button>
 
         <button class="btn" id="startZPayTPAPAutoBuild" onclick="startZPayTPAPAutoBuild()">
-            Trigger Automatic ZPayTPAP Build
+            Initiate TPAP Master Build
         </button>
 
         <button class="btn" id="initiatePayoutPatchBuild" onclick="initiatePayoutPatchBuild()">
@@ -1036,11 +1201,11 @@
 
 
         <br/><br/>
-        <button class="btn" id="initiatePreBuildUpload" onclick="uploadToPayoutIDC(0)">
+        <button class="btn" id="initiatePreBuildUpload" style="display:none;" onclick="uploadToPayoutIDC(0)">
             Upload To Pre (Payout)
         </button>
 
-        <button class="btn" id="initiateProductionBuildUpload" onclick="uploadToPayoutIDC(1)">
+        <button class="btn" id="initiateProductionBuildUpload" style="display:none;" onclick="uploadToPayoutIDC(1)">
             Upload To Production (Payout)
         </button>
 
@@ -1048,7 +1213,12 @@
 
         <div class="section">
             <div class="workflow-form">
-                <div class="form-group">
+                <button type="button" class="collapse-toggle" id="customBuildToggleBtn" onclick="toggleCustomBuild()" aria-expanded="false">
+                    <span class="chev">▸</span>
+                    <span>Custom Build</span>
+                </button>
+
+                <div class="form-group" id="customBuildPanel" style="display:none;">
                     <label for="productNames">Select Products for Build:</label>
                     <div class="group-tabs" id="productGroupTabs"></div>
                     <div class="product-selection" id="productSelection">
@@ -1087,7 +1257,7 @@
                     </div>
                 </div>
 
-                <button class="btn" id="startWorkflowBtn" onclick="startWorkflow()">
+                <button class="btn" id="startWorkflowBtn" style="display:none;" onclick="startWorkflow()">
                     Start Build
                 </button>
             </div>
@@ -1305,7 +1475,18 @@
     document.addEventListener('DOMContentLoaded', function() {
         loadProductsMetadata().then(() => populateProductSelection());
         loadWorkflowInstances();
+        autoOpenFromQuery();
     });
+
+    // Lets Cliq buttons deep-link into a specific trigger: /zoho/build-tool?product=payout|tpap
+    function autoOpenFromQuery() {
+        const product = (new URLSearchParams(window.location.search).get('product') || '').toLowerCase();
+        if (product === 'payout') {
+            startAutoBuildForPayout();
+        } else if (product === 'tpap') {
+            startZPayTPAPAutoBuild();
+        }
+    }
 
     async function loadProductsMetadata() {
         try {
@@ -1385,7 +1566,7 @@
         }
 
 <!--        updateOrderBadges();-->
-<!--        updateSelectedProductsDisplay();-->
+        updateSelectedProductsDisplay();
         renderProductOptions();
         renderMigrationPanel();
     }
@@ -1403,6 +1584,8 @@
 
     function updateSelectedProductsDisplay() {
         const displayContainer = document.getElementById('selectedProductsDisplay');
+        const startBtn = document.getElementById('startWorkflowBtn');
+        if (startBtn) startBtn.style.display = selectedProducts.length === 0 ? 'none' : '';
         if (!displayContainer) return;
 
         if (selectedProducts.length === 0) {
@@ -1496,7 +1679,7 @@
                 const o = productOptions[p] || {};
                 const entry = {};
                 if (o.buildMode === 'branch' && o.branchName && o.branchName.trim()) entry.branchName = o.branchName.trim();
-                if (o.buildMode === 'branch' && o.enableChannelMapping) entry.enableChannelMapping = true;
+                if (!isServerRepo(p)) entry.enableChannelMapping = !!o.enableChannelMapping;
                 if (o.buildMode === 'branch' && o.channelName && o.channelName.trim()) entry.channelName = o.channelName.trim();
                 if (Object.keys(entry).length > 0) productOptionsPayload[p] = entry;
             });
@@ -1621,7 +1804,7 @@
             hideElement("loading");
 
             if (responseJSON.success) {
-                const successMessage = "Automatic Payout Build triggered successfully";
+                const successMessage = "Payout Master Build initiation accepted. It will be processed shortly";
                 showAlert(`${successMessage}`, 'success');
                 alert(successMessage);
             } else {
@@ -1644,7 +1827,7 @@
 
           async function startZPayTPAPAutoBuild() {
 
-        const migrationQuery = await promptMigrationParams('Initiate Automatic ZPayTPAP Build');
+        const migrationQuery = await promptMigrationParams('Initiate TPAP Master Build');
         if (migrationQuery === null) return;
         unHideElement("loading");
 
@@ -1658,7 +1841,7 @@
             hideElement("loading");
 
             if (responseJSON.success) {
-                const successMessage = "Automatic Payout Build triggered successfully";
+                const successMessage = "TPAP Master Build initiation accepted. It will be processed shortly.";
                 showAlert(`${successMessage}`, 'success');
                 alert(successMessage);
             } else {
@@ -1774,54 +1957,41 @@
 
     function displayWorkflowInstances(instances) {
         const container = document.getElementById('workflowInstances');
-        container.innerHTML = '';
 
         if (instances.length === 0) {
-            container.innerHTML = '<div style="text-align: center; color: #6c757d; padding: 40px;">No builds found</div>';
+            container.innerHTML = '<div style="text-align: center; color: var(--text-muted); padding: 40px;">No builds found</div>';
             return;
         }
 
-        instances.forEach(instance => {
-            const instanceCard = createInstanceCard(instance);
-            container.appendChild(instanceCard);
-        });
-    }
+        const rows = instances.map(inst => {
+            const statusClass = getStatusClass(inst.status);
+            return `
+                <tr class="wf-row" title="Click to open workflow actions" onclick="openWorkflowAction('${inst.instanceId}')">
+                    <td><span class="status-badge ${statusClass}">${inst.status}</span></td>
+                    <td class="mono">${inst.instanceId}</td>
+                    <td>${inst.workflowName || '-'}</td>
+                    <td>${inst.currentState || '-'}</td>
+                    <td>${inst.createdBy || '-'}</td>
+                    <td>${formatTimestamp(inst.startTime)}</td>
+                    <td>${inst.duration ? formatDuration(inst.duration) : (inst.lastUpdateTime ? formatTimestamp(inst.lastUpdateTime) : '-')}</td>
+                </tr>`;
+        }).join('');
 
-    function createInstanceCard(instance) {
-        const card = document.createElement('div');
-        card.className = 'instance-card';
-
-        const statusClass = getStatusClass(instance.status);
-        const canRetry = instance.canRetry;
-
-        card.innerHTML = `
-            <div class="instance-header">
-                <div class="instance-id">${instance.instanceId}</div>
-                <div class="status-badge ${statusClass}">${instance.status}</div>
-            </div>
-            <div class="instance-details">
-                ${instance.createdBy ? `<div><strong>Started By:</strong> ${instance.createdBy}</div>` : ''}
-                ${instance.lastModifiedBy ? `<div><strong>Last Modified By:</strong> ${instance.lastModifiedBy}</div>` : ''}
-                <div><strong>Current State:</strong> ${instance.currentState}</div>
-                <div><strong>Started:</strong> ${formatTimestamp(instance.startTime)}</div>
-                ${instance.endTime ? `<div><strong>Completed:</strong> ${formatTimestamp(instance.endTime)}</div>` : ''}
-                ${instance.duration ? `<div><strong>Duration:</strong> ${formatDuration(instance.duration)}</div>` : ''}
-                ${instance.errorMessage ? `<div><strong>Error:</strong> ${instance.errorMessage}</div>` : ''}
-            </div>
-            <div class="product-status-container" id="productStatus-${instance.instanceId}">
-                <div class="product-status-loading">Loading product status...</div>
-            </div>
-            <div class="instance-actions">
-                ${instance.status.toLowerCase() === 'running' ? `<button class="btn btn-danger" onclick="stopWorkflow('${instance.instanceId}')">Stop</button>` : ''}
-                ${instance.status.toLowerCase() === 'suspended' ? `<button class="btn btn-success" onclick="resumeWorkflow('${instance.instanceId}')">Resume</button>` : ''}
-                ${canRetry ? `<button class="btn btn-danger" onclick="retryWorkflow('${instance.instanceId}')">Retry</button>` : ''}
-            </div>
-        `;
-
-            loadProductStatus(instance.instanceId);
-
-
-        return card;
+        container.innerHTML = `
+            <table class="wf-table">
+                <thead>
+                    <tr>
+                        <th>Status</th>
+                        <th>Instance</th>
+                        <th>Workflow</th>
+                        <th>Current State</th>
+                        <th>Started By</th>
+                        <th>Started</th>
+                        <th>Duration / Updated</th>
+                    </tr>
+                </thead>
+                <tbody>${rows}</tbody>
+            </table>`;
     }
 
     function getStatusClass(status) {
@@ -1833,6 +2003,20 @@
             case 'suspended': return 'status-suspended';
             default: return 'status-running';
         }
+    }
+
+    function openWorkflowAction(instanceId) {
+        window.open('/zoho/workflow-action.html?workflowId=' + encodeURIComponent(instanceId), '_blank');
+    }
+
+    function toggleCustomBuild() {
+        const panel = document.getElementById('customBuildPanel');
+        const btn = document.getElementById('customBuildToggleBtn');
+        if (!panel || !btn) return;
+        const open = panel.style.display !== 'none';
+        panel.style.display = open ? 'none' : '';
+        btn.classList.toggle('open', !open);
+        btn.setAttribute('aria-expanded', String(!open));
     }
 
     async function resumeWorkflow(instanceId) {
@@ -2213,48 +2397,39 @@
 
     function displayFailedWorkflows(workflows) {
         const container = document.getElementById('workflowInstances');
-        container.innerHTML = '';
 
         if (!workflows || workflows.length === 0) {
-            container.innerHTML = '<div style="text-align: center; color: #6c757d; padding: 40px;">No failed workflows found</div>';
+            container.innerHTML = '<div style="text-align: center; color: var(--text-muted); padding: 40px;">No failed workflows found</div>';
             return;
         }
 
-        workflows.forEach(workflow => {
-            const instanceCard = createFailedWorkflowCard(workflow);
-            container.appendChild(instanceCard);
-        });
-    }
+        const rows = workflows.map(wf => {
+            const statusText = wf.status === 'COMPLETED' ? 'COMPLETED (FAILED)' : 'FAILED';
+            const err = wf.errorMessage || 'Unknown error';
+            const errShort = err.length > 120 ? err.slice(0, 117) + '…' : err;
+            return `
+                <tr class="wf-row" title="Click to open workflow actions" onclick="openWorkflowAction('${wf.instanceId}')">
+                    <td><span class="status-badge status-failed">${statusText}</span></td>
+                    <td class="mono">${wf.instanceId}</td>
+                    <td>${wf.currentState || '-'}</td>
+                    <td class="err-cell" title="${err.replace(/"/g, '&quot;')}">${errShort}</td>
+                    <td>${formatTimestamp(wf.endTime)}</td>
+                </tr>`;
+        }).join('');
 
-    function createFailedWorkflowCard(workflow) {
-        const card = document.createElement('div');
-        card.className = 'instance-card';
-
-        const statusText = workflow.status === 'COMPLETED' ? 'COMPLETED (FAILED)' : 'FAILED';
-        const statusClass = 'status-failed';
-
-        card.innerHTML = `
-            <div class="instance-header">
-                <div class="instance-id">Build #${workflow.instanceId}</div>
-                <div class="status-badge ${statusClass}">${statusText}</div>
-            </div>
-            <div class="instance-details">
-                <div><strong>Failed At:</strong> ${formatTimestamp(workflow.endTime)}</div>
-                <div><strong>Current State:</strong> ${workflow.currentState}</div>
-                <div><strong>Status:</strong> ${workflow.status}</div>
-                <div><strong>Error:</strong> <span style="color: #dc3545; font-size: 0.9rem;">${workflow.errorMessage || 'Unknown error'}</span></div>
-            </div>
-            <div class="instance-actions">
-                <button class="btn" onclick="viewWorkflowDetails('${workflow.instanceId}')">
-                    👁️ View Details
-                </button>
-                <button class="btn btn-success" onclick="retryFailedWorkflow('${workflow.instanceId}')">
-                    🔄 Retry
-                </button>
-            </div>
-        `;
-
-        return card;
+        container.innerHTML = `
+            <table class="wf-table">
+                <thead>
+                    <tr>
+                        <th>Status</th>
+                        <th>Build #</th>
+                        <th>Current State</th>
+                        <th>Error</th>
+                        <th>Failed At</th>
+                    </tr>
+                </thead>
+                <tbody>${rows}</tbody>
+            </table>`;
     }
 
     async function retryFailedWorkflow(workflowId) {

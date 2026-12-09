@@ -11,6 +11,7 @@ import com.server.framework.workflow.model.WorkflowStatus;
 import com.server.zoho.ZohoService;
 import com.server.zoho.product.CliqButtonBuilder;
 import com.server.zoho.product.CliqButtonConfig;
+import com.server.zoho.product.WorkflowActionLinks;
 
 import org.json.JSONObject;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -74,7 +75,9 @@ public abstract class MoveGateStepBase extends WorkflowStep
 			button.setKey("resume");
 
 			String msg = "*MOVE TO " + getStageLabel() + "*\n\n" + CliqButtonBuilder.markdown(List.of(button));
-			JSONObject refs = CliqButtonBuilder.references(List.of(button), b -> instance.getReferenceID() + "?expected_state=" + nextState);
+			JSONObject refs = WorkflowActionLinks.useInvokeFunction()
+				? CliqButtonBuilder.references(List.of(button), b -> instance.getReferenceID() + "?expected_state=" + nextState)
+				: CliqButtonBuilder.referencesOpenUrl(List.of(button), b -> WorkflowActionLinks.resumeUrl(instance.getReferenceID(), nextState, Map.of("label", b.getLabel())));
 			ZohoService.createOrSendMessageToThread(CommonService.getDefaultChannelUrl(), messageID, null, null, "MASTER BUILD", msg, refs);
 		}
 

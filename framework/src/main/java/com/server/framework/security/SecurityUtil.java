@@ -67,6 +67,16 @@ public class SecurityUtil
 		return SecurityFilter.CURRENT_USER_TL.get();
 	}
 
+	public static void setZohoCurrentUser(String email)
+	{
+		SecurityFilter.CURRENT_ZOHO_USER_TL.set(email);
+	}
+
+	public static String getZohoCurrentUser()
+	{
+		return SecurityFilter.CURRENT_ZOHO_USER_TL.get();
+	}
+
 	public static HttpServletRequest getCurrentRequest()
 	{
 		return SecurityFilter.CURRENT_REQUEST_TL.get();

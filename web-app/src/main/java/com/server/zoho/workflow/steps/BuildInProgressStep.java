@@ -82,7 +82,7 @@ import java.util.logging.Logger;
 
 				//ZohoService.createOrSendMessageToThread(CommonService.getDefaultChannelUrl(), context, "MASTER BUILD", "*[ " + productName + " ]* Build Success");
 
-				return new WorkflowEvent(BuildEventType.BUILD_COMPLETED, Map.of("message", "Build completed successfully", "buildLogId", response.getBuildLogId()));
+				return new WorkflowEvent(BuildEventType.BUILD_COMPLETED, Map.of("message", "Build completed successfully", "buildLogId", response.getBuildLogId(), "productName", productName != null ? productName : ""));
 			}
 			else if("BUILD_FAILED".equals(status))
 			{

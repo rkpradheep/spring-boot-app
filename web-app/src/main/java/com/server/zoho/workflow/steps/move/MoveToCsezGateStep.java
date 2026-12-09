@@ -11,6 +11,7 @@ import com.server.framework.workflow.model.WorkflowStatus;
 import com.server.zoho.ZohoService;
 import com.server.zoho.product.CliqButtonBuilder;
 import com.server.zoho.product.CliqButtonConfig;
+import com.server.zoho.product.WorkflowActionLinks;
 import com.server.zoho.workflow.steps.WorkflowStepUtils;
 
 import org.json.JSONObject;
@@ -87,10 +88,15 @@ public class MoveToCsezGateStep extends WorkflowStep
 			List<CliqButtonConfig> buttons = List.of(move, skip);
 			String expectedState = instance.getCurrentState();
 			String msg = "*MOVE TO CSEZ*\n\n" + CliqButtonBuilder.markdown(buttons);
-			JSONObject refs = CliqButtonBuilder.references(buttons, b ->
-				"movetocsez".equals(b.getKey())
-					? instance.getReferenceID() + "?expected_state=" + expectedState + "&action=MOVE_TO_CSEZ_APPROVED"
-					: instance.getReferenceID() + "?expected_state=" + expectedState + "&action=SKIP_CSEZ");
+			JSONObject refs = WorkflowActionLinks.useInvokeFunction()
+				? CliqButtonBuilder.references(buttons, b ->
+					"movetocsez".equals(b.getKey())
+						? instance.getReferenceID() + "?expected_state=" + expectedState + "&action=MOVE_TO_CSEZ_APPROVED"
+						: instance.getReferenceID() + "?expected_state=" + expectedState + "&action=SKIP_CSEZ")
+				: CliqButtonBuilder.referencesOpenUrl(buttons, b ->
+					"movetocsez".equals(b.getKey())
+						? WorkflowActionLinks.resumeUrl(instance.getReferenceID(), expectedState, Map.of("action", "MOVE_TO_CSEZ_APPROVED", "label", b.getLabel()))
+						: WorkflowActionLinks.resumeUrl(instance.getReferenceID(), expectedState, Map.of("action", "SKIP_CSEZ", "label", b.getLabel())));
 			ZohoService.createOrSendMessageToThread(CommonService.getDefaultChannelUrl(), messageID, null, null, "MASTER BUILD", msg, refs);
 		}
 

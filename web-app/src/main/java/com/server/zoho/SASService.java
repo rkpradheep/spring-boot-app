@@ -9,7 +9,6 @@ import java.sql.SQLException;
 import java.sql.Types;
 import java.text.MessageFormat;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -27,6 +26,7 @@ import com.server.framework.common.AppProperties;
 import com.server.framework.common.CommonService;
 import com.server.framework.common.DateUtil;
 import com.server.framework.error.AppException;
+import com.server.framework.security.SecurityFilter;
 
 import org.springframework.stereotype.Service;
 

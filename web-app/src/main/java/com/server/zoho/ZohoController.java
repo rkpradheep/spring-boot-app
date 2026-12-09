@@ -11,19 +11,13 @@ import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.http.client.methods.HttpPost;
-import org.json.JSONArray;
 import org.json.JSONObject;
 import org.jose4j.jwt.JwtClaims;
 import org.jose4j.jwt.NumericDate;
 import org.jose4j.base64url.Base64Url;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.http.HttpEntity;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.client.RestTemplate;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.InputStream;
@@ -69,15 +63,13 @@ import com.server.framework.error.AppException;
 import com.server.framework.http.HttpService;
 import com.server.framework.http.HttpContext;
 import com.server.framework.http.HttpResponse;
-import com.server.framework.job.TaskEnum;
+import com.server.framework.security.SecurityFilter;
 import com.server.framework.security.SecurityUtil;
 import com.server.framework.service.ConfigurationService;
 import com.server.framework.service.JobService;
 import com.server.framework.service.OAuthService;
 import com.server.framework.builder.ApiResponseBuilder;
-import com.server.zoho.entity.BuildProductEntity;
 import com.server.zoho.product.ProductRegistry;
-import com.server.zoho.service.BuildProductService;
 
 @RestController
 @RequestMapping("/api/v1")
@@ -450,41 +442,53 @@ public class ZohoController
 	}
 
 	@PostMapping("/zoho/payout/trigger-build")
-	public ResponseEntity<Map<String, Object>> triggerPayoutBuild(@RequestParam(name = "is_migration_required", required = false, defaultValue = "false") boolean isMigrationRequired, @RequestParam(name = "is_destructive_change", required = false, defaultValue = "false") boolean isDestructiveChange, @RequestParam(name = "migration_label", required = false, defaultValue = "") String migrationLabel)
+	public ResponseEntity<Map<String, Object>> triggerPayoutBuild(@RequestParam(name = "is_migration_required", required = false, defaultValue = "false") boolean isMigrationRequired, @RequestParam(name = "is_destructive_change", required = false, defaultValue = "false") boolean isDestructiveChange, @RequestParam(name = "migration_label", required = false, defaultValue = "") String migrationLabel) throws Exception
 	{
 		return triggerBuild("payout_products", isMigrationRequired, isDestructiveChange, migrationLabel);
 	}
 
 	@PostMapping("/zoho/zpaytpap/trigger-build")
-	public ResponseEntity<Map<String, Object>> triggerZPayTPAPBuild(@RequestParam(name = "is_migration_required", required = false, defaultValue = "false") boolean isMigrationRequired, @RequestParam(name = "is_destructive_change", required = false, defaultValue = "false") boolean isDestructiveChange, @RequestParam(name = "migration_label", required = false, defaultValue = "") String migrationLabel)
+	public ResponseEntity<Map<String, Object>> triggerZPayTPAPBuild(@RequestParam(name = "is_migration_required", required = false, defaultValue = "false") boolean isMigrationRequired, @RequestParam(name = "is_destructive_change", required = false, defaultValue = "false") boolean isDestructiveChange, @RequestParam(name = "migration_label", required = false, defaultValue = "") String migrationLabel) throws Exception
 	{
 		return triggerBuild("zpaytpap_products", isMigrationRequired, isDestructiveChange, migrationLabel);
 	}
 
 	@PostMapping("/zoho/trigger-build")
-	public ResponseEntity<Map<String, Object>> triggerBuild(@RequestParam("group") String groupName, @RequestParam(name = "is_migration_required", required = false, defaultValue = "false") boolean isMigrationRequired, @RequestParam(name = "is_destructive_change", required = false, defaultValue = "false") boolean isDestructiveChange, @RequestParam(name = "migration_label", required = false, defaultValue = "") String migrationLabel)
+	public ResponseEntity<Map<String, Object>> triggerBuild(@RequestParam("group") String groupName, @RequestParam(name = "is_migration_required", required = false, defaultValue = "false") boolean isMigrationRequired, @RequestParam(name = "is_destructive_change", required = false, defaultValue = "false") boolean isDestructiveChange, @RequestParam(name = "migration_label", required = false, defaultValue = "") String migrationLabel) throws Exception
 	{
+		String oldUserTL = SecurityUtil.getZohoCurrentUser();
 		try
 		{
-			Set<String> productsQualifiedForBuild = buildAutomationService.startBuildAutomation(groupName, isMigrationRequired, isDestructiveChange, migrationLabel);
-			if(productsQualifiedForBuild.isEmpty())
-			{
-				Map<String, Object> response = ApiResponseBuilder.error("No products qualified for automatic build", HttpStatus.BAD_REQUEST.value());
-				return ResponseEntity.ok(response);
-			}
+			String currentUser = ZohoService.getCurrentUserEmail();
+			Thread worker = new Thread(() -> {
+				try
+				{
+					SecurityUtil.setZohoCurrentUser(currentUser);
+					Set<String> productsQualifiedForBuild = buildAutomationService.startBuildAutomation(groupName, isMigrationRequired, isDestructiveChange, migrationLabel);
+					if(productsQualifiedForBuild.isEmpty())
+					{
+						LOGGER.info("Async build trigger: no products qualified for group=" + groupName);
+					}
+					else
+					{
+						LOGGER.info("Async build trigger: scheduled workflow for group=" + groupName + ", products=" + productsQualifiedForBuild);
+					}
+				}
+				catch(Exception e)
+				{
+					LOGGER.log(Level.SEVERE, "Async build automation failed for group " + groupName, e);
+				}
+			}, "build-auto-" + groupName);
+			worker.setDaemon(true);
+			worker.start();
+		}
+		finally
+		{
+			SecurityUtil.setZohoCurrentUser(oldUserTL);
+		}
 
-			Map<String, Object> response = ApiResponseBuilder.success("Build triggered successfully", Map.of("products", productsQualifiedForBuild));
-			return ResponseEntity.ok(response);
-		}
-		catch(AppException ae)
-		{
-			throw ae;
-		}
-		catch(Exception e)
-		{
-			Map<String, Object> response = ApiResponseBuilder.error("API call failed : " + e.getMessage(), 400);
-			return ResponseEntity.badRequest().body(response);
-		}
+		Map<String, Object> response = ApiResponseBuilder.success("Build initiation accepted", Map.of("group", groupName, "async", true));
+		return ResponseEntity.ok(response);
 	}
 
 	@GetMapping("/zoho/products/metadata")
@@ -494,7 +498,8 @@ public class ZohoController
 		{
 			@SuppressWarnings("unchecked")
 			Map<String, List<String>> groupMembership = (Map<String, List<String>>) ZohoService.getMetaConfig("PRODUCT_GROUPS");
-			if(groupMembership == null) groupMembership = java.util.Collections.emptyMap();
+			if(groupMembership == null)
+				groupMembership = java.util.Collections.emptyMap();
 			final Map<String, List<String>> groups = groupMembership;
 
 			Map<String, ProductConfig> all = ProductRegistry.all();
@@ -506,7 +511,8 @@ public class ZohoController
 						.map(Map.Entry::getKey)
 						.findFirst()
 						.orElse(null);
-					if(group == null) return null;
+					if(group == null)
+						return null;
 
 					Map<String, Object> entry = new HashMap<>();
 					entry.put("name", pc.getProductName());
@@ -544,7 +550,8 @@ public class ZohoController
 
 	private static String prettifyGroupLabel(String group)
 	{
-		if(group == null) return "Other";
+		if(group == null)
+			return "Other";
 		String base = group.endsWith("_products") ? group.substring(0, group.length() - "_products".length()) : group;
 		return Arrays.stream(base.split("[_\\s]+"))
 			.filter(s -> !s.isBlank())

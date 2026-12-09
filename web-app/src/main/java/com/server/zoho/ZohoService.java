@@ -14,6 +14,7 @@ import com.server.framework.service.OAuthService;
 import com.server.zoho.product.BehaviorConfig;
 import com.server.zoho.product.CliqButtonConfig;
 import com.server.zoho.product.CliqConfig;
+import com.server.zoho.product.WorkflowActionLinks;
 import com.server.zoho.product.ParallelProductConfig;
 import com.server.zoho.product.ProductRegistry;
 import com.server.zoho.product.RegionConfig;
@@ -722,6 +723,10 @@ public class ZohoService
 
 	public static String getCurrentUserEmail() throws Exception
 	{
+		if(StringUtils.isNotEmpty(SecurityUtil.getZohoCurrentUser()))
+		{
+			return SecurityUtil.getZohoCurrentUser();
+		}
 		if(Objects.isNull(SecurityUtil.getCurrentRequest()))
 		{
 			return "SCHEDULER";
@@ -1682,18 +1687,26 @@ public class ZohoService
 		try
 		{
 			String retryMessage = "\n\n[Retry]($1)";
-			JSONObject reference = new JSONObject()
-				.put("type", "button")
-				.put("object", new JSONObject()
-					.put("label", "Retry")
-					.put("action", new JSONObject()
-						.put("type", "invoke.function")
-						.put("data", new JSONObject().put("name", "retrybuildworkflow")))
-					.put("arguments", new JSONObject()
-						.put("key", "retry")
-						.put("value", workflowID))
-					.put("type", "+")
-				);
+			JSONObject reference = WorkflowActionLinks.useInvokeFunction()
+				? new JSONObject()
+					.put("type", "button")
+					.put("object", new JSONObject()
+						.put("label", "Retry")
+						.put("action", new JSONObject()
+							.put("type", "invoke.function")
+							.put("data", new JSONObject().put("name", "retrybuildworkflow")))
+						.put("arguments", new JSONObject()
+							.put("key", "retry")
+							.put("value", workflowID))
+						.put("type", "+")
+					)
+				: new JSONObject()
+					.put("type", "button")
+					.put("object", new JSONObject()
+						.put("label", "Retry")
+						.put("action", new JSONObject()
+							.put("type", "open.url")
+							.put("data", new JSONObject().put("web", WorkflowActionLinks.retryUrl(workflowID)))));
 
 			JSONObject references = new JSONObject().put("1", reference);
 			ZohoService.createOrSendMessageToThread(CommonService.getDefaultChannelUrl(), messageID, serverRepoName, gitlabIssueID, "MASTER BUILD", message + retryMessage, references);

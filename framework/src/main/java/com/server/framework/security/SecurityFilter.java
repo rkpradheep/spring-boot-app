@@ -51,7 +51,8 @@ public class SecurityFilter implements Filter
 	private ApplicationContext applicationContext;
 
 	static final ThreadLocal<UserEntity> CURRENT_USER_TL = new InheritableThreadLocal<>();
-	static final ThreadLocal<HttpServletRequest> CURRENT_REQUEST_TL = new InheritableThreadLocal<>();
+	static final ThreadLocal<String> CURRENT_ZOHO_USER_TL = new ThreadLocal<>();
+	static final ThreadLocal<HttpServletRequest> CURRENT_REQUEST_TL = new ThreadLocal<>();
 	static final ThreadLocal<ServletContext> SERVLET_CONTEXT_TL = new InheritableThreadLocal<>();
 	static final ThreadLocal<Boolean> DISABLE_HTTP_LOG = new InheritableThreadLocal<>();
 

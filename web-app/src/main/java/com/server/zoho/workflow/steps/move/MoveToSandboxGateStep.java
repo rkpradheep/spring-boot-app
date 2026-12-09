@@ -11,6 +11,7 @@ import com.server.framework.workflow.model.WorkflowStatus;
 import com.server.zoho.ZohoService;
 import com.server.zoho.product.CliqButtonBuilder;
 import com.server.zoho.product.CliqButtonConfig;
+import com.server.zoho.product.WorkflowActionLinks;
 import com.server.zoho.workflow.steps.WorkflowStepUtils;
 
 import org.json.JSONObject;
@@ -89,10 +90,15 @@ public class MoveToSandboxGateStep extends WorkflowStep
 			List<CliqButtonConfig> buttons = List.of(move, skip);
 			String expectedState = instance.getCurrentState();
 			String msg = "*MOVE TO SANDBOX*\n\n" + CliqButtonBuilder.markdown(buttons);
-			JSONObject refs = CliqButtonBuilder.references(buttons, b ->
-				"movetosandbox".equals(b.getKey())
-					? instance.getReferenceID() + "?expected_state=" + expectedState + "&action=MOVE_TO_SANDBOX_APPROVED"
-					: instance.getReferenceID() + "?expected_state=" + expectedState + "&action=SKIP_SANDBOX");
+			JSONObject refs = WorkflowActionLinks.useInvokeFunction()
+				? CliqButtonBuilder.references(buttons, b ->
+					"movetosandbox".equals(b.getKey())
+						? instance.getReferenceID() + "?expected_state=" + expectedState + "&action=MOVE_TO_SANDBOX_APPROVED"
+						: instance.getReferenceID() + "?expected_state=" + expectedState + "&action=SKIP_SANDBOX")
+				: CliqButtonBuilder.referencesOpenUrl(buttons, b ->
+					"movetosandbox".equals(b.getKey())
+						? WorkflowActionLinks.resumeUrl(instance.getReferenceID(), expectedState, Map.of("action", "MOVE_TO_SANDBOX_APPROVED", "label", b.getLabel()))
+						: WorkflowActionLinks.resumeUrl(instance.getReferenceID(), expectedState, Map.of("action", "SKIP_SANDBOX", "label", b.getLabel())));
 			ZohoService.createOrSendMessageToThread(CommonService.getDefaultChannelUrl(), messageID, null, null, "MASTER BUILD", msg, refs);
 		}
 

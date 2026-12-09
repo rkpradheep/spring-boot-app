@@ -6,13 +6,13 @@ import java.util.List;
 import java.util.function.Function;
 
 /**
- * Builds Cliq instant-button payloads. Every button bridges to {@link #RESUME_FUNCTION},
- * a single bot function that forwards the click to POST /instances/{workflowId}/resume.
- * Per-button variation is just the label plus the argument key/value — the action block
- * is identical across the app.
+ * Builds Cliq button payloads for two modes:
+ * - invoke.function — click fires a bot function which POSTs /resume (used when
+ *   {@code cliq.button.use-invoke-function=true}).
+ * - open.url — click opens workflow-action.html in the browser; the page itself POSTs
+ *   the right endpoint. Used when direct Cliq → server calls are blocked.
  *
- * Instant buttons must use {@code invoke.function} per Cliq docs; open.url POST isn't
- * supported. See https://www.zoho.com/cliq/help/restapi/v2/buttons/#instant-buttons
+ * See https://www.zoho.com/cliq/help/restapi/v2/buttons/ for the two action shapes.
  */
 public final class CliqButtonBuilder
 {
@@ -36,6 +36,17 @@ public final class CliqButtonBuilder
 				));
 	}
 
+	public static JSONObject buildOpenUrl(CliqButtonConfig cfg, String url)
+	{
+		return new JSONObject()
+			.put("type", "button")
+			.put("object", new JSONObject()
+				.put("label", cfg.getLabel())
+				.put("action", new JSONObject()
+					.put("type", "open.url")
+					.put("data", new JSONObject().put("web", url))));
+	}
+
 	public static JSONObject references(List<CliqButtonConfig> buttons, Function<CliqButtonConfig, String> valueFn)
 	{
 		JSONObject refs = new JSONObject();
@@ -43,6 +54,17 @@ public final class CliqButtonBuilder
 		for(CliqButtonConfig btn : buttons)
 		{
 			refs.put(String.valueOf(i++), build(btn, valueFn.apply(btn)));
+		}
+		return refs;
+	}
+
+	public static JSONObject referencesOpenUrl(List<CliqButtonConfig> buttons, Function<CliqButtonConfig, String> urlFn)
+	{
+		JSONObject refs = new JSONObject();
+		int i = 1;
+		for(CliqButtonConfig btn : buttons)
+		{
+			refs.put(String.valueOf(i++), buildOpenUrl(btn, urlFn.apply(btn)));
 		}
 		return refs;
 	}
