@@ -238,6 +238,7 @@ public abstract class SDBuildAndPollStepBase extends WorkflowStep
 		String sdProductName = getSdProductName(serverRepoName);
 		String messageID = (String) ctx.get("messageID");
 		String gitlabIssueID = (String) ctx.get("gitlabIssueID");
+		String sdServiceName = ProductRegistry.byRepoName(serverRepoName).getSd().getServiceName();
 
 		JSONObject response;
 		try
@@ -259,7 +260,7 @@ public abstract class SDBuildAndPollStepBase extends WorkflowStep
 
 		if(overallStatus.equalsIgnoreCase("Failed") || isKilled)
 		{
-			String msg = "Build update failed in " + sdProductName + " " + getRegionLabel() + buildUrlMessage + (isKilled ? "\n\nReason: Build was aborted" : "");
+			String msg = "Build update failed in " + sdServiceName + " " + getRegionLabel() + buildUrlMessage + (isKilled ? "\n\nReason: Build was aborted" : "");
 			String mention = StringUtils.isNotEmpty(buildOwnerEmail) ? "\n\nPlease check {@" + buildOwnerEmail + "}" : "\n\nPlease check {@participants}";
 
 			ZohoService.sendRetryBuildWorkflowMessage(ctx, msg + mention);
@@ -287,7 +288,7 @@ public abstract class SDBuildAndPollStepBase extends WorkflowStep
 		// Completed.
 		ctx.remove("sdBuildId");
 
-		String successMessage = "Build deployed successfully in " + sdProductName + " " + getRegionLabel() + buildUrlMessage + "\n\nPlease start the testing {@participants}";
+		String successMessage = "Build deployed successfully in " + sdServiceName + " " + getRegionLabel() + buildUrlMessage + "\n\nPlease start the testing {@participants}";
 		ZohoService.createOrSendMessageToThread(CommonService.getDefaultChannelUrl(), messageID, serverRepoName, gitlabIssueID, "MASTER BUILD", successMessage);
 
 		ProductConfig product = ProductRegistry.byRepoName(serverRepoName);
