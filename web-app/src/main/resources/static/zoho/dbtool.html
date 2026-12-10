@@ -1767,10 +1767,12 @@
         <script>
             (function() {
                 try {
-                    var saved = localStorage.getItem('dbtool-section');
                     var panels = ['dbtool', 'isc', 'org', 'ear', 'taskengine'];
-                    if (saved && panels.indexOf(saved) !== -1 && saved !== 'dbtool') {
-                        switchSectionTab(saved);
+                    // URL wins over localStorage so deep-links like ?section=org (from Cliq buttons) land on the right tab.
+                    var fromUrl = (new URLSearchParams(window.location.search).get('section') || window.location.hash.replace(/^#/, '')).toLowerCase();
+                    var target = panels.indexOf(fromUrl) !== -1 ? fromUrl : localStorage.getItem('dbtool-section');
+                    if (target && panels.indexOf(target) !== -1 && target !== 'dbtool') {
+                        switchSectionTab(target);
                         window.scrollTo(0, 0);
                     }
                 } catch (e) { /* ignore */ }

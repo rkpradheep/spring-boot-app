@@ -262,6 +262,77 @@
         ::-webkit-scrollbar { height: 6px; width: 6px; }
         ::-webkit-scrollbar-thumb { background: var(--border-2); border-radius: 3px; }
         ::-webkit-scrollbar-track { background: transparent; }
+
+        @media (max-width: 768px) {
+            body { padding: 16px 10px; }
+
+            .card { border-radius: 12px; }
+
+            .card-header { padding: 18px 16px; }
+            .card-header h1 { font-size: 1.3em; }
+            .card-header .sub { font-size: 0.85em; word-break: break-all; }
+
+            .card-body { padding: 18px 16px; }
+
+            .row {
+                flex-direction: column;
+                align-items: flex-start;
+                gap: 4px;
+                padding: 12px 0;
+                font-size: 0.92em;
+            }
+            .row .v {
+                max-width: 100%;
+                text-align: left;
+                word-break: break-word;
+            }
+
+            .progress-wrap {
+                flex-direction: column;
+                align-items: stretch;
+                gap: 10px;
+                padding: 12px 14px;
+            }
+            .progress-bar-outer {
+                width: 100%;
+                max-width: none;
+            }
+            .progress-view-hint {
+                text-align: right;
+            }
+
+            .modal-backdrop {
+                padding: 16px 10px;
+                align-items: stretch;
+            }
+            .modal-card { max-width: 100%; }
+            .modal-head { padding: 14px 16px; }
+            .modal-head h2 { font-size: 1em; }
+            .modal-body { padding: 16px; }
+
+            .vstep { padding: 0 0 20px 32px; }
+
+            .actions {
+                flex-direction: column;
+                gap: 8px;
+            }
+            .btn {
+                width: 100%;
+                min-width: 0;
+                padding: 13px 16px;
+                font-size: 1em; /* 16px to prevent iOS zoom on focusable buttons */
+            }
+
+            .notice { font-size: 0.88em; padding: 12px; }
+        }
+
+        @media (max-width: 480px) {
+            body { padding: 10px 8px; }
+            .card-header h1 { font-size: 1.15em; }
+            .card-body { padding: 14px 12px; }
+            .vstep .vlabel { font-size: 0.9em; }
+            .vstep .vproduct { display: inline-block; margin-left: 0; margin-top: 4px; }
+        }
     </style>
 </head>
 <body>
