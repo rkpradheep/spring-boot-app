@@ -62,7 +62,7 @@ transitions:
 
   # --- CSEZ gate (user-driven) ---
   - { from: MOVE_TO_CSEZ_GATE,   event: MOVE_TO_CSEZ_APPROVED, to: MIGRATION_GATE_CSEZ }
-  - { from: MOVE_TO_CSEZ_GATE,   event: SKIP_CSEZ,             to: SD_LOCAL_BUILD_UPDATE }
+  - { from: MOVE_TO_CSEZ_GATE,   event: SKIP_CSEZ,             to: MIGRATION_GATE_LOCAL }
 
   # --- CSEZ ---
   - { from: MIGRATION_GATE_CSEZ,  event: SD_CSEZ_BUILD_UPDATE, to: SD_CSEZ_BUILD_UPDATE }

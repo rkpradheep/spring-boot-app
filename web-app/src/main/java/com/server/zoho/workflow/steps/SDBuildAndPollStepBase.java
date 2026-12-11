@@ -238,7 +238,7 @@ public abstract class SDBuildAndPollStepBase extends WorkflowStep
 		String sdProductName = getSdProductName(serverRepoName);
 		String messageID = (String) ctx.get("messageID");
 		String gitlabIssueID = (String) ctx.get("gitlabIssueID");
-		String sdServiceName = ProductRegistry.byRepoName(serverRepoName).getSd().getServiceName();
+		String sdServiceName = ProductRegistry.byRepoName(sdProductName).getSd().getServiceName();
 
 		JSONObject response;
 		try
