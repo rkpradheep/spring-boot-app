@@ -352,7 +352,7 @@ public class IntegService
 				}
 				else
 				{
-					JSONObject changesets = serverRepoOptional.get().equals("payout_server") ? ZohoService.generatePayoutChangSetsFromIDC() : ZohoService.generateZPayTPAPChangSetsFromLocal();
+					JSONObject changesets = serverRepoOptional.get().equals("payout_server") ? ZohoService.generatePayoutChangSetsFromIDC() : ZohoService.generateZPayTPAPChangSetsFromIDC();
 					ZohoService.postChangeSet(changesets, CommonService.getDefaultChannelUrl(), context, true);
 				}
 			}

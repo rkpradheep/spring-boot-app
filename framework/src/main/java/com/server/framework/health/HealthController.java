@@ -172,7 +172,7 @@ public class HealthController
 
 //				try
 //				{
-//					Class.forName("com.server.zoho.ZohoService").getDeclaredMethod("generatePayoutChangSetsFromIDC").invoke(null);
+//					Class.forName("com.server.zoho.ZohoService").getDeclaredMethod("generateZPayTPAPChangSetsFromIDC").invoke(null);
 //				}
 //				catch(Exception e)
 //				{

@@ -99,7 +99,7 @@ public class BuildAutomationService
 			case "payout_products":
 				return !ZohoService.generatePayoutChangSetsFromIDC().isEmpty();
 			case "zpaytpap_products":
-				return !ZohoService.generateZPayTPAPChangSetsFromLocal().isEmpty();
+				return !ZohoService.generateZPayTPAPChangSetsFromIDC().isEmpty();
 			default:
 				return false;
 		}

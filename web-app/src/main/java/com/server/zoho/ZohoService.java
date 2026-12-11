@@ -1260,14 +1260,15 @@ public class ZohoService
 	{
 		try
 		{
-			String sdBuildUpdateUrl = ProductRegistry.byRepoName(product).getSd().getBuildStatusUrl();
+			ProductConfig productConfig = ProductRegistry.byRepoName(product);
+			String sdBuildUpdateUrl = productConfig.getSd().getBuildStatusUrl();
 			HttpContext context = new HttpContext(sdBuildUpdateUrl.replace("/{BUILD_ID}", ""), "GET");
 
 			context.setParam("start_date", DateUtil.getFormattedTime(DateUtil.getCurrentTime().minusDays(10).toInstant().toEpochMilli(), "yyyy-MM-dd"));
 			context.setParam("overall_status", "Completed");
 			//Facing error while fetching build details from SD API for IN DC, so commenting the datacenter param
 			//context.setParam("datacenter", AppProperties.getProperty("zoho.in.dc.main"));
-			context.setParam("region", "IN");
+			context.setParam("region", productConfig.getRegion().getInRegionCodes().get(0));
 			context.setParam("build_stage", "production");
 			context.setParam("limit", 15);
 			context.setParam("sort_order", "desc");
