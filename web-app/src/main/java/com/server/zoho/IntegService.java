@@ -17,7 +17,6 @@ import com.server.framework.common.AppProperties;
 import com.server.framework.common.CommonService;
 import com.server.framework.common.DateUtil;
 import com.server.framework.error.AppException;
-import com.server.framework.security.SecurityFilter;
 import com.server.framework.service.ConfigurationService;
 import com.server.framework.workflow.model.WorkflowInstance;
 import com.server.zoho.controller.BuildWorkflowController;
@@ -389,7 +388,7 @@ public class IntegService
 		buildLog.setCustomizeInfo("JAVA_VERSION=JAVA17,BUILD_TASKS=COMPLETE,PATCH_BUILD_CHANGESET=NA");
 		buildLog.setSuccessMail(userNames);
 		buildLog.setErrorMail(userNames);
-		buildLog.setSecurityReportNeeded("true");
+		buildLog.setSecurityReportNeeded("false");
 		buildLog.setSelected("true");
 		buildLog.setProductId(productId);
 		buildLog.setInstantResponse("true");
@@ -397,6 +396,47 @@ public class IntegService
 		BuildRequest request = new BuildRequest();
 		request.setBuildLog(buildLog);
 		return request;
+	}
+
+	public void triggerHacksaw(String buildURL)
+	{
+		try
+		{
+			String apiToken = AppProperties.getProperty("zoho.build.api.token");
+			String integApiUrl = AppProperties.getProperty("zoho.build.api.url") + "/api/v1/hacksaw";
+
+			HttpHeaders headers = new HttpHeaders();
+			headers.setContentType(MediaType.APPLICATION_JSON);
+			headers.set("PRIVATE-TOKEN", apiToken);
+
+			JSONObject payload = new JSONObject()
+				.put("hacksaw_product_name", JSONObject.NULL)
+				.put("hacksaw_reference_id", JSONObject.NULL)
+				.put("binary_name", JSONObject.NULL)
+				.put("report_link", JSONObject.NULL)
+				.put("alternative_binary_name", JSONObject.NULL)
+				.put("source_zip_name", JSONObject.NULL)
+				.put("static_zip_name", JSONObject.NULL)
+				.put("status", false)
+				.put("message", JSONObject.NULL)
+				.put("build_url", buildURL)
+				.put("blocking_issue_count", JSONObject.NULL);
+
+			HttpEntity<String> entity = new HttpEntity<>(payload.toString(), headers);
+
+			ResponseEntity<String> response = restTemplate.exchange(
+				integApiUrl,
+				HttpMethod.POST,
+				entity,
+				String.class
+			);
+
+			//LOGGER.info("Integ triggered hacksaw for " + buildURL + ", status: " + response.getStatusCode() + ", body: " + response.getBody());
+		}
+		catch(Exception e)
+		{
+			LOGGER.log(java.util.logging.Level.SEVERE, "Failed to trigger hacksaw for  " + buildURL, e);
+		}
 	}
 
 	public BuildResponse checkBuildStatus(Long buildId)

@@ -81,7 +81,7 @@ public class MilestoneCreationStep extends WorkflowStep
 				{
 					try
 					{
-						TimeUnit.MINUTES.sleep(1);
+						TimeUnit.MINUTES.sleep(2);
 					}
 					catch(InterruptedException e)
 					{
@@ -95,6 +95,11 @@ public class MilestoneCreationStep extends WorkflowStep
 					ZohoService.createOrSendMessageToThread(CommonService.getDefaultChannelUrl(), context, "MASTER BUILD", "*[ " + product.getProductName() + " ]* COMPLETED\n\nMilestone Version: " + result.getMilestoneVersion());
 					//ZohoService.createOrSendMessageToThread(CommonService.getDefaultChannelUrl(), context, "MASTER BUILD", "*[ " + productOpt.get().getProductName() + " ]* Milestone created ( " + result.getMilestoneVersion() + " )");
 					releaseVersion = result.getMilestoneVersion();
+					if(productConfig.isServerRepo())
+					{
+						String buildURL = ZohoService.getBuildURLForMilestone(productConfig.getProductName(), releaseVersion);
+						integService.triggerHacksaw(buildURL);
+					}
 				}
 				else
 				{
