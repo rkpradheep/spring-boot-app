@@ -1,0 +1,655 @@
+/* ============================================================================
+   Zoho UI Polish — shared animations and micro-interactions.
+   Loaded by all zoho/*.html pages via a single <link>.
+   Non-destructive: layers transitions / shadows on existing class names.
+   Honors prefers-reduced-motion.
+   ============================================================================ */
+
+/* ---------- Page-load fade ---------- */
+@keyframes zp-fade-in {
+    from { opacity: 0; transform: translateY(6px); }
+    to   { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes zp-fade-in-soft {
+    from { opacity: 0; }
+    to   { opacity: 1; }
+}
+
+@keyframes zp-pop-in {
+    0%   { opacity: 0; transform: scale(0.96) translateY(6px); }
+    60%  { opacity: 1; }
+    100% { transform: scale(1) translateY(0); }
+}
+
+@keyframes zp-shimmer {
+    0%   { background-position: -200% 0; }
+    100% { background-position: 200% 0; }
+}
+
+@keyframes zp-aurora {
+    0%   { transform: translate3d(0,  0, 0) scale(1);   opacity: 0.55; }
+    50%  { transform: translate3d(30px, -20px, 0) scale(1.05); opacity: 0.75; }
+    100% { transform: translate3d(0,  0, 0) scale(1);   opacity: 0.55; }
+}
+
+@keyframes zp-shine-sweep {
+    0%   { transform: translateX(-120%) skewX(-18deg); }
+    100% { transform: translateX(220%)  skewX(-18deg); }
+}
+
+/* ---------- Soft animated background aura ---------- */
+body {
+    position: relative;
+    animation: zp-fade-in-soft 500ms ease-out both;
+}
+
+body::before,
+body::after {
+    content: "";
+    position: fixed;
+    z-index: -1;
+    width: 520px;
+    height: 520px;
+    border-radius: 50%;
+    filter: blur(90px);
+    pointer-events: none;
+    opacity: 0.55;
+    animation: zp-aurora 18s ease-in-out infinite;
+}
+body::before {
+    top: -120px;
+    left: -140px;
+    background: radial-gradient(circle, rgba(56, 128, 255, 0.35), transparent 70%);
+}
+body::after {
+    bottom: -160px;
+    right: -160px;
+    background: radial-gradient(circle, rgba(255, 92, 162, 0.28), transparent 70%);
+    animation-delay: -9s;
+}
+
+/* ---------- Section / card / panel entrance + lift ---------- */
+.section,
+.card,
+.product-options-panel,
+.product-selection,
+.workflow-form,
+.product-status-container,
+.section-panel,
+.modal-card,
+form,
+section {
+    animation: zp-fade-in 520ms cubic-bezier(.2, .8, .2, 1) both;
+    transition:
+        transform 220ms cubic-bezier(.2, .8, .2, 1),
+        box-shadow 220ms cubic-bezier(.2, .8, .2, 1),
+        border-color 220ms ease;
+}
+
+.section:hover,
+.card:hover,
+.product-options-panel:hover,
+.section-panel:hover,
+form:hover,
+section:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 10px 28px -12px rgba(15, 23, 42, 0.18),
+                0 2px 6px rgba(15, 23, 42, 0.06);
+}
+
+/* Stagger entrance for stacked sections / forms */
+.section:nth-of-type(1),
+form:nth-of-type(1),
+section:nth-of-type(1)             { animation-delay:  40ms; }
+.section:nth-of-type(2),
+form:nth-of-type(2),
+section:nth-of-type(2)             { animation-delay: 110ms; }
+.section:nth-of-type(3),
+form:nth-of-type(3),
+section:nth-of-type(3)             { animation-delay: 180ms; }
+.section:nth-of-type(4),
+form:nth-of-type(4),
+section:nth-of-type(4)             { animation-delay: 250ms; }
+.section:nth-of-type(n+5),
+form:nth-of-type(n+5),
+section:nth-of-type(n+5)           { animation-delay: 320ms; }
+
+/* ---------- Headings ----------
+   - For bare <h1>/<h2> (no page-owned class), add display:inline-block +
+     underline accent. Specificity is low enough that any page that styles
+     the same heading via a class wins.
+   - For page-owned title classes (.section-title / .card-title), we do NOT
+     touch display or add ::after — those classes already own their own
+     layout (often flex with inline buttons) and their own border-bottom.
+     We only tint the text with the gradient, which is a pure color effect. */
+
+h1,
+h2 {
+    position: relative;
+    display: inline-block;
+    padding-bottom: 4px;
+}
+
+h1:not([class])::after,
+h2:not([class])::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    height: 2px;
+    width: 32px;
+    border-radius: 2px;
+    background: linear-gradient(90deg, #2563eb, #7c3aed);
+    transition: width 320ms cubic-bezier(.2, .8, .2, 1);
+}
+h1:not([class]):hover::after,
+h2:not([class]):hover::after {
+    width: 72px;
+}
+
+/* ---------- Buttons: hover lift + shine sweep ---------- */
+.btn,
+button,
+a.btn,
+input[type="button"],
+input[type="submit"],
+input[type="reset"] {
+    position: relative;
+    overflow: hidden;
+    transition:
+        transform 160ms cubic-bezier(.2, .8, .2, 1),
+        box-shadow 160ms cubic-bezier(.2, .8, .2, 1),
+        filter 160ms ease,
+        background-color 160ms ease;
+    will-change: transform;
+}
+
+.btn:not(:disabled):hover,
+button:not(:disabled):hover,
+a.btn:hover,
+input[type="button"]:not(:disabled):hover,
+input[type="submit"]:not(:disabled):hover,
+input[type="reset"]:not(:disabled):hover {
+    transform: translateY(-1px);
+    box-shadow: 0 10px 20px -8px rgba(37, 99, 235, 0.35),
+                0 2px 6px rgba(15, 23, 42, 0.08);
+    filter: brightness(1.06);
+}
+
+.btn:not(:disabled):active,
+button:not(:disabled):active {
+    transform: translateY(0) scale(0.985);
+    box-shadow: 0 4px 10px -6px rgba(15, 23, 42, 0.18);
+    filter: brightness(0.98);
+}
+
+/* Shine sweep across primary buttons (non-ghost, non-close) on hover */
+.btn:not(.btn-ghost)::before,
+button:not(.btn-ghost):not(.close)::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 40%;
+    height: 100%;
+    background: linear-gradient(120deg, transparent 0%, rgba(255,255,255,0.35) 50%, transparent 100%);
+    transform: translateX(-120%) skewX(-18deg);
+    pointer-events: none;
+}
+.btn:not(.btn-ghost):not(:disabled):hover::before,
+button:not(.btn-ghost):not(.close):not(:disabled):hover::before {
+    animation: zp-shine-sweep 900ms ease-out;
+}
+
+/* Keep button text/icons above the shine layer */
+.btn > *,
+button > * {
+    position: relative;
+    z-index: 1;
+}
+
+/* ---------- Inputs: smoother focus ring ---------- */
+input[type="text"],
+input[type="search"],
+input[type="email"],
+input[type="password"],
+input[type="number"],
+textarea,
+select {
+    transition:
+        border-color 180ms ease,
+        box-shadow 180ms ease,
+        background-color 180ms ease;
+}
+
+input[type="text"]:focus,
+input[type="search"]:focus,
+input[type="email"]:focus,
+input[type="password"]:focus,
+input[type="number"]:focus,
+textarea:focus,
+select:focus {
+    outline: none;
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.18),
+                0 2px 8px -2px rgba(15, 23, 42, 0.08);
+}
+
+/* ---------- Modal pop-in ---------- */
+.modal.show .modal-content,
+.modal.show .modal-card,
+.dbtool-modal.show .dbtool-modal-content {
+    animation: zp-pop-in 240ms cubic-bezier(.2, .8, .2, 1) both;
+}
+
+.modal,
+.dbtool-modal-overlay {
+    transition: background-color 180ms ease;
+}
+
+/* ---------- Links ---------- */
+a:not(.btn):not(.close) {
+    position: relative;
+    transition: color 160ms ease;
+}
+a:not(.btn):not(.close)::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    bottom: -2px;
+    width: 0;
+    height: 1px;
+    background: currentColor;
+    opacity: 0.6;
+    transition: width 220ms cubic-bezier(.2, .8, .2, 1);
+}
+a:not(.btn):not(.close):hover::after {
+    width: 100%;
+}
+
+/* ---------- Status pills / badges: subtle tint on hover ---------- */
+.product-status,
+.count,
+.bulk-count {
+    transition: transform 160ms ease, box-shadow 160ms ease;
+}
+.product-status:hover,
+.count:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 4px 10px -4px rgba(15, 23, 42, 0.18);
+}
+
+/* ---------- Workflow instances list: row hover accent ---------- */
+.workflow-instances > * {
+    transition:
+        transform 180ms cubic-bezier(.2, .8, .2, 1),
+        box-shadow 180ms cubic-bezier(.2, .8, .2, 1),
+        border-left-color 220ms ease;
+    border-left: 3px solid transparent;
+}
+.workflow-instances > *:hover {
+    transform: translateX(3px);
+    border-left-color: #2563eb;
+    box-shadow: 0 6px 16px -10px rgba(37, 99, 235, 0.35);
+}
+
+/* ---------- Scrollbar polish (webkit) ---------- */
+*::-webkit-scrollbar          { width: 10px; height: 10px; }
+*::-webkit-scrollbar-track    { background: transparent; }
+*::-webkit-scrollbar-thumb    {
+    background: linear-gradient(180deg, #cbd5e1, #94a3b8);
+    border-radius: 10px;
+    border: 2px solid transparent;
+    background-clip: padding-box;
+}
+*::-webkit-scrollbar-thumb:hover {
+    background: linear-gradient(180deg, #94a3b8, #64748b);
+    background-clip: padding-box;
+}
+
+/* ---------- Dark-mode friendliness (when a page sets --text to light) ---------- */
+@media (prefers-color-scheme: dark) {
+    body::before { opacity: 0.35; }
+    body::after  { opacity: 0.25; }
+    *::-webkit-scrollbar-thumb {
+        background: linear-gradient(180deg, #475569, #334155);
+        background-clip: padding-box;
+    }
+}
+
+/* ---------- Reduced motion ---------- */
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+        animation-duration: 0.001ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.001ms !important;
+    }
+    body::before, body::after { animation: none !important; }
+}
+
+/* ========================================================================
+   Shared Theme Toggle (floating button, injected by zoho-ui-polish.js)
+   ======================================================================== */
+.zp-theme-toggle {
+    position: fixed;
+    top: 16px;
+    right: 70px; /* leave 16+42+12 = 70px gap for the profile avatar to its right */
+    width: 42px;
+    height: 42px;
+    border-radius: 50%;
+    border: 1px solid rgba(100, 116, 139, 0.35);
+    background: rgba(255, 255, 255, 0.85);
+    color: #1f2937;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 18px;
+    line-height: 1;
+    z-index: 2147483000;
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    box-shadow: 0 6px 16px -8px rgba(15, 23, 42, 0.25);
+    transition: transform 160ms ease, box-shadow 160ms ease, background-color 160ms ease;
+}
+
+/* ---------- Profile avatar ---------- */
+.zp-profile-avatar {
+    position: fixed;
+    top: 16px;
+    right: 16px;
+    width: 42px;
+    height: 42px;
+    border-radius: 50%;
+    overflow: hidden;
+    border: 2px solid rgba(255, 255, 255, 0.9);
+    box-shadow: 0 6px 16px -8px rgba(15, 23, 42, 0.3);
+    background: #e5e7eb;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: #1f2937;
+    font-weight: 600;
+    font-size: 15px;
+    letter-spacing: 0.02em;
+    z-index: 2147483000;
+    transition: transform 160ms ease, box-shadow 160ms ease;
+    cursor: default;
+    user-select: none;
+}
+.zp-profile-avatar:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 10px 20px -8px rgba(15, 23, 42, 0.35);
+}
+.zp-profile-avatar img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+.zp-profile-avatar.zp-profile-loading {
+    background: linear-gradient(120deg, #e2e8f0 25%, #f1f5f9 50%, #e2e8f0 75%);
+    background-size: 200% 100%;
+    animation: zp-shimmer 1.4s linear infinite;
+}
+.zp-profile-avatar.zp-profile-anon {
+    background: linear-gradient(135deg, #2563eb, #7c3aed);
+    color: #fff;
+}
+
+html[data-theme="dark"] .zp-profile-avatar {
+    border-color: rgba(148, 163, 184, 0.35);
+    background: #1f242b;
+    color: #e6e9ee;
+}
+html[data-theme="dark"] .zp-profile-avatar.zp-profile-loading {
+    background: linear-gradient(120deg, #1f242b 25%, #2a3038 50%, #1f242b 75%);
+    background-size: 200% 100%;
+}
+.zp-theme-toggle:hover {
+    transform: translateY(-2px) rotate(-10deg);
+    box-shadow: 0 10px 20px -8px rgba(15, 23, 42, 0.3);
+}
+.zp-theme-toggle::before, .zp-theme-toggle::after { display: none; } /* kill shine sweep from button rules */
+
+html[data-theme="dark"] .zp-theme-toggle {
+    background: rgba(30, 41, 59, 0.85);
+    color: #f8fafc;
+    border-color: rgba(148, 163, 184, 0.35);
+}
+
+/* ========================================================================
+   Shared Loading Overlay (injected by zoho-ui-polish.js on load)
+   ======================================================================== */
+.zp-loader {
+    position: fixed;
+    inset: 0;
+    background: radial-gradient(ellipse at center, #ffffff 0%, #eef2ff 60%, #e0e7ff 100%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 18px;
+    z-index: 2147483600;
+    opacity: 1;
+    transition: opacity 360ms ease;
+}
+.zp-loader.zp-hidden {
+    opacity: 0;
+    pointer-events: none;
+}
+.zp-loader-spinner {
+    width: 58px;
+    height: 58px;
+    border-radius: 50%;
+    border: 4px solid rgba(37, 99, 235, 0.18);
+    border-top-color: #2563eb;
+    border-right-color: #7c3aed;
+    animation: zp-spin 900ms linear infinite;
+}
+.zp-loader-label {
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #2563eb;
+    background-image: linear-gradient(90deg, #2563eb, #7c3aed, #ec4899, #2563eb);
+    background-size: 300% 100%;
+    -webkit-background-clip: text;
+            background-clip: text;
+    -webkit-text-fill-color: transparent;
+    animation: zp-shimmer 2.5s linear infinite;
+}
+
+html[data-theme="dark"] .zp-loader {
+    background: radial-gradient(ellipse at center, #0f172a 0%, #0b1220 60%, #050816 100%);
+}
+html[data-theme="dark"] .zp-loader-spinner {
+    border-color: rgba(147, 197, 253, 0.2);
+    border-top-color: #93c5fd;
+    border-right-color: #c4b5fd;
+}
+
+@keyframes zp-spin {
+    to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .zp-loader-spinner { animation: none !important; }
+    .zp-loader-label  { animation: none !important; -webkit-text-fill-color: #2563eb; }
+}
+
+/* ========================================================================
+   Dark-theme adjustments for shared polish (apply on pages using data-theme)
+   ======================================================================== */
+html[data-theme="dark"] body::before { opacity: 0.35; }
+html[data-theme="dark"] body::after  { opacity: 0.25; }
+
+html[data-theme="dark"] *::-webkit-scrollbar-thumb {
+    background: linear-gradient(180deg, #475569, #334155);
+    background-clip: padding-box;
+}
+
+/* ========================================================================
+   Reusable "stepped container" helper — used by token-gen pages.
+   Theme-aware so text stays readable in both light and dark.
+   ======================================================================== */
+.zp-steps-container {
+    background: #f3f5f2;
+    color: #222;
+    padding: 16px 20px;
+    border-radius: 10px;
+    border: 1px solid #e5e7eb;
+    margin: 12px 0;
+}
+
+html[data-theme="dark"] .zp-steps-container {
+    background: #181c22 !important;
+    color: #e6e9ee !important;
+    border-color: #2e3338 !important;
+}
+
+/* ========================================================================
+   Universal dark skin — applied to ALL zoho pages when data-theme="dark".
+   Palette matches dbtool for cross-page consistency. Uses !important to
+   defeat page-specific inline backgrounds (workflow-manager's purple grad,
+   dd-diff's white, tokenGen plain, etc.). Light mode is untouched so each
+   page keeps its native look when the user prefers light.
+   ======================================================================== */
+html[data-theme="dark"] body {
+    background: #0f1216 !important;
+    background-image: none !important;
+    color: #e6e9ee !important;
+}
+
+/* Common container surfaces */
+html[data-theme="dark"] .card,
+html[data-theme="dark"] .section,
+html[data-theme="dark"] .section-panel,
+html[data-theme="dark"] .modal-card,
+html[data-theme="dark"] .product-options-panel,
+html[data-theme="dark"] .product-selection,
+html[data-theme="dark"] .product-status-container,
+html[data-theme="dark"] .workflow-form,
+html[data-theme="dark"] .container,
+html[data-theme="dark"] .modal-content,
+html[data-theme="dark"] form,
+html[data-theme="dark"] section,
+html[data-theme="dark"] .response {
+    background-color: #181c22 !important;
+    color: #e6e9ee !important;
+    border-color: #2e3338 !important;
+}
+
+/* Headings & text — use !important so we beat inline `style="color:#xxx"`
+   attributes that would otherwise disappear against the dark background. */
+html[data-theme="dark"] h1,
+html[data-theme="dark"] h2,
+html[data-theme="dark"] h3,
+html[data-theme="dark"] h4,
+html[data-theme="dark"] h5,
+html[data-theme="dark"] h6 {
+    color: #e6e9ee !important;
+}
+html[data-theme="dark"] label,
+html[data-theme="dark"] p,
+html[data-theme="dark"] li,
+html[data-theme="dark"] td,
+html[data-theme="dark"] th,
+html[data-theme="dark"] .section-title,
+html[data-theme="dark"] .card-title,
+html[data-theme="dark"] .detail-label,
+html[data-theme="dark"] .detail-value {
+    color: #e6e9ee !important;
+}
+/* Only touch <span> color when it has no explicit color-bearing class.
+   (Pills, status tags etc. set their own colors and we want to keep them.) */
+html[data-theme="dark"] body > span,
+html[data-theme="dark"] p > span,
+html[data-theme="dark"] label > span,
+html[data-theme="dark"] h1 > span,
+html[data-theme="dark"] h2 > span,
+html[data-theme="dark"] h3 > span,
+html[data-theme="dark"] div > span:not([class]) {
+    color: inherit !important;
+}
+
+/* Form controls */
+html[data-theme="dark"] input[type="text"],
+html[data-theme="dark"] input[type="url"],
+html[data-theme="dark"] input[type="email"],
+html[data-theme="dark"] input[type="password"],
+html[data-theme="dark"] input[type="number"],
+html[data-theme="dark"] input[type="search"],
+html[data-theme="dark"] input[type="file"],
+html[data-theme="dark"] textarea,
+html[data-theme="dark"] select {
+    background-color: #1f242b !important;
+    color: #e6e9ee !important;
+    border-color: #2e3338 !important;
+}
+html[data-theme="dark"] input::placeholder,
+html[data-theme="dark"] textarea::placeholder {
+    color: #8b93a0 !important;
+}
+html[data-theme="dark"] input[type="text"]:focus,
+html[data-theme="dark"] input[type="url"]:focus,
+html[data-theme="dark"] input[type="email"]:focus,
+html[data-theme="dark"] input[type="password"]:focus,
+html[data-theme="dark"] input[type="number"]:focus,
+html[data-theme="dark"] input[type="search"]:focus,
+html[data-theme="dark"] textarea:focus,
+html[data-theme="dark"] select:focus {
+    box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.35) !important;
+    border-color: #3b82f6 !important;
+}
+
+/* Preformatted blocks */
+html[data-theme="dark"] pre,
+html[data-theme="dark"] code,
+html[data-theme="dark"] kbd {
+    background: #1c2029 !important;
+    color: #e6e9ee !important;
+    border-color: #2e3338 !important;
+}
+
+/* Links */
+html[data-theme="dark"] a {
+    color: #93c5fd;
+}
+html[data-theme="dark"] a:visited {
+    color: #c4b5fd;
+}
+
+/* Tables */
+html[data-theme="dark"] table {
+    background-color: #181c22;
+    color: #e6e9ee;
+    border-color: #2e3338;
+}
+html[data-theme="dark"] th {
+    background-color: #233244 !important;
+    color: #cfe3ff !important;
+}
+html[data-theme="dark"] td {
+    border-color: #2b3a44;
+}
+html[data-theme="dark"] tr:nth-child(even) td {
+    background-color: #1d222a;
+}
+
+/* Modal backdrop */
+html[data-theme="dark"] .modal,
+html[data-theme="dark"] .modal-backdrop,
+html[data-theme="dark"] .dbtool-modal-overlay {
+    background-color: rgba(0, 0, 0, 0.6) !important;
+}
+
+/* Error-ish surfaces stay distinguishable */
+html[data-theme="dark"] .error,
+html[data-theme="dark"] .danger,
+html[data-theme="dark"] .field-error,
+html[data-theme="dark"] .required-marker {
+    color: #f87171 !important;
+}

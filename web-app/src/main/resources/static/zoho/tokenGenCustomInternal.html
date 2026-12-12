@@ -4,6 +4,8 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport"  content="initial-scale=0.8,user-scalable=no"/>
+    <link rel="stylesheet" href="/zoho/zoho-ui-polish.css" />
+    <script src="/zoho/zoho-ui-polish.js" defer></script>
 </head>
     <style>
     #rootdiv
@@ -352,7 +354,7 @@ function reset(auto)
   <input type="radio" id="refresh_access_token" name="token_gen_option" value="refresh_access_token" onclick="doChangesForRefreshToken()">
   <label for="refresh_access_token">Generate Access Token From Refresh Token</label>
   <br><br>
-<div style="background-color:#D3D3D3" id="steps_container">
+<div class="zp-steps-container" id="steps_container">
 <h3><b>Step 1: Code Generation</h3>
 <button onclick="redirect()" title="You will be redirected to a consent page now. After giving consent, you will be redirected to another page and make sure to copy the the url of that page and paste it in above Redirected URI field."> Generate Code </button> <br>
 

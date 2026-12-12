@@ -300,6 +300,49 @@
             cursor: pointer;
         }
 
+        .migration-prompt {
+            background: #fff8e1;
+            border: 1px solid #ffc107;
+            border-left: 4px solid #ffc107;
+            border-radius: 4px;
+            padding: 10px 12px;
+            margin-bottom: 10px;
+        }
+
+        .migration-prompt.invalid {
+            background: #fff5f5;
+            border-color: #dc3545;
+            border-left-color: #dc3545;
+        }
+
+        .migration-prompt-label {
+            font-weight: 600;
+            font-size: 14px;
+            color: #212529;
+            margin-bottom: 8px;
+        }
+
+        .migration-choice {
+            display: flex;
+            gap: 16px;
+        }
+
+        .migration-choice label {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 14px;
+            font-weight: 600;
+            color: #212529;
+            cursor: pointer;
+        }
+
+        .migration-prompt .migration-prompt-label,
+        .migration-prompt .migration-choice label,
+        .migration-prompt .migration-choice label span {
+            color: #212529 !important;
+        }
+
         .migration-details {
             margin-top: 10px;
             padding-top: 10px;
@@ -1421,6 +1464,8 @@
         .wf-table .mono { font-family: ui-monospace, 'SF Mono', Menlo, monospace; color: var(--text-muted); font-size: 0.9em; }
         .wf-table .err-cell { max-width: 320px; color: #fca5a5; }
     </style>
+    <link rel="stylesheet" href="/zoho/zoho-ui-polish.css" />
+    <script src="/zoho/zoho-ui-polish.js" defer></script>
 </head>
 <body>
 <div class="loading" id="loading" style="display:none">Loading&#8230;</div>
@@ -1479,20 +1524,35 @@
                 <div class="form-group" id="migrationPanelWrapper" style="display:none;">
                     <div class="product-options-panel">
                         <h4>Migration</h4>
-                        <label class="migration-row">
-                            <input type="checkbox" id="isMigrationRequiredChk"
-                                   onchange="onMigrationToggled(this.checked)" />
-                            <span>Migration required</span>
-                        </label>
+                        <div class="migration-prompt" id="migrationPrompt">
+                            <div class="migration-prompt-label">
+                                Is migration required?<span class="required-marker">*</span>
+                            </div>
+                            <div class="migration-choice">
+                                <label>
+                                    <input type="radio" name="isMigrationRequired" value="yes"
+                                           onchange="onMigrationChoice('yes')" />
+                                    <span>Yes</span>
+                                </label>
+                                <label>
+                                    <input type="radio" name="isMigrationRequired" value="no"
+                                           onchange="onMigrationChoice('no')" />
+                                    <span>No</span>
+                                </label>
+                            </div>
+                            <div id="migrationChoiceError" class="field-error" style="display:none;">
+                                Please select Yes or No.
+                            </div>
+                        </div>
                         <div id="migrationDetails" class="migration-details" style="display:none;">
                             <label class="migration-row">
                                 <input type="checkbox" id="isDestructiveChangeChk" />
                                 <span>Destructive change involved</span>
                             </label>
-                            <label for="migrationLabelInput" style="display:block; font-size:12px; color:#495057; margin-bottom:4px;">
+                            <label for="migrationLabelInput" style="display:block; font-size:12px; color:var(--text-muted, #495057); margin-bottom:4px;">
                                 Migration label<span class="required-marker">*</span>
                             </label>
-                            <input type="text" id="migrationLabelInput" placeholder="e.g. JIRA-1234"
+                            <input type="text" id="migrationLabelInput" placeholder="e.g. CONTACT_TABLE_NEWCOLUMN_STATUS"
                                    oninput="document.getElementById('migrationLabelInput').classList.remove('invalid'); document.getElementById('migrationLabelError').style.display = 'none';" />
                             <div id="migrationLabelError" class="field-error" style="display:none;">
                                 Migration label is required.
@@ -1547,20 +1607,35 @@
             <span class="close" onclick="closeMigrationDialog(null)">&times;</span>
         </div>
         <div class="modal-body" style="padding:20px 30px;">
-            <label class="migration-row">
-                <input type="checkbox" id="dlgIsMigrationRequiredChk"
-                       onchange="onDlgMigrationToggled(this.checked);" />
-                <span>Migration required</span>
-            </label>
+            <div class="migration-prompt" id="dlgMigrationPrompt">
+                <div class="migration-prompt-label">
+                    Is migration required?<span class="required-marker">*</span>
+                </div>
+                <div class="migration-choice">
+                    <label>
+                        <input type="radio" name="dlgIsMigrationRequired" value="yes"
+                               onchange="onDlgMigrationChoice('yes');" />
+                        <span>Yes</span>
+                    </label>
+                    <label>
+                        <input type="radio" name="dlgIsMigrationRequired" value="no"
+                               onchange="onDlgMigrationChoice('no');" />
+                        <span>No</span>
+                    </label>
+                </div>
+                <div id="dlgMigrationChoiceError" class="field-error" style="display:none;">
+                    Please select Yes or No.
+                </div>
+            </div>
             <div id="dlgMigrationDetails" class="migration-details" style="display:none;">
                 <label class="migration-row">
                     <input type="checkbox" id="dlgIsDestructiveChangeChk" />
                     <span>Destructive change involved</span>
                 </label>
-                <label for="dlgMigrationLabelInput" style="display:block; font-size:12px; color:#495057; margin-bottom:4px;">
+                <label for="dlgMigrationLabelInput" style="display:block; font-size:12px; color:var(--text-muted, #495057); margin-bottom:4px;">
                     Migration label<span class="required-marker">*</span>
                 </label>
-                <input type="text" id="dlgMigrationLabelInput" placeholder="e.g. JIRA-1234"
+                <input type="text" id="dlgMigrationLabelInput" placeholder="e.g. CONTACT_TABLE_NEWCOLUMN_STATUS"
                        oninput="this.classList.remove('invalid'); document.getElementById('dlgMigrationLabelError').style.display='none';" />
                 <div id="dlgMigrationLabelError" class="field-error" style="display:none;">
                     Migration label is required.
@@ -1608,17 +1683,33 @@
             wrapper.style.display = 'block';
         } else {
             wrapper.style.display = 'none';
-            const chk = document.getElementById('isMigrationRequiredChk');
-            if (chk) chk.checked = false;
-            onMigrationToggled(false);
+            resetMigrationChoice();
         }
     }
 
-    function onMigrationToggled(checked) {
+    function getMigrationChoice() {
+        const el = document.querySelector('input[name="isMigrationRequired"]:checked');
+        return el ? el.value : null;
+    }
+
+    function resetMigrationChoice() {
+        document.querySelectorAll('input[name="isMigrationRequired"]').forEach(r => { r.checked = false; });
+        const prompt = document.getElementById('migrationPrompt');
+        if (prompt) prompt.classList.remove('invalid');
+        const err = document.getElementById('migrationChoiceError');
+        if (err) err.style.display = 'none';
+        onMigrationChoice(null);
+    }
+
+    function onMigrationChoice(value) {
         const details = document.getElementById('migrationDetails');
-        if (details) details.style.display = checked ? 'block' : 'none';
-        if (!checked) {
-            // Reset child state so a re-check starts clean.
+        if (details) details.style.display = value === 'yes' ? 'block' : 'none';
+        const prompt = document.getElementById('migrationPrompt');
+        if (prompt && value) prompt.classList.remove('invalid');
+        const err = document.getElementById('migrationChoiceError');
+        if (err && value) err.style.display = 'none';
+        if (value !== 'yes') {
+            // Reset child state so switching back to Yes starts clean.
             const dChk = document.getElementById('isDestructiveChangeChk');
             const lInput = document.getElementById('migrationLabelInput');
             const lErr = document.getElementById('migrationLabelError');
@@ -1833,7 +1924,7 @@
         if (!displayContainer) return;
 
         if (selectedProducts.length === 0) {
-            displayContainer.innerHTML = '<p style="color: #666; font-style: italic;">No products selected</p>';
+            displayContainer.innerHTML = '<p style="color: var(--text-muted, #666); font-style: italic;">No products selected</p>';
             return;
         }
 
@@ -1895,10 +1986,20 @@
             }
         });
 
-        const migrationChk = document.getElementById('isMigrationRequiredChk');
         const destructiveChk = document.getElementById('isDestructiveChangeChk');
         const labelInput = document.getElementById('migrationLabelInput');
-        const isMigrationRequired = hasSelectedServerRepo() && !!(migrationChk && migrationChk.checked);
+        const hasServer = hasSelectedServerRepo();
+        const migrationChoice = getMigrationChoice();
+
+        if (hasServer && !migrationChoice) {
+            errors.push('Please select whether migration is required.');
+            const prompt = document.getElementById('migrationPrompt');
+            if (prompt) prompt.classList.add('invalid');
+            const err = document.getElementById('migrationChoiceError');
+            if (err) err.style.display = 'block';
+        }
+
+        const isMigrationRequired = hasServer && migrationChoice === 'yes';
         const isDestructiveChange = isMigrationRequired && !!(destructiveChk && destructiveChk.checked);
         const migrationLabel = (isMigrationRequired && labelInput && labelInput.value) ? labelInput.value.trim() : '';
 
@@ -1971,10 +2072,19 @@
     }
         let migrationDialogResolve = null;
 
-        function onDlgMigrationToggled(checked) {
+        function getDlgMigrationChoice() {
+            const el = document.querySelector('input[name="dlgIsMigrationRequired"]:checked');
+            return el ? el.value : null;
+        }
+
+        function onDlgMigrationChoice(value) {
             const details = document.getElementById('dlgMigrationDetails');
-            if (details) details.style.display = checked ? 'block' : 'none';
-            if (!checked) {
+            if (details) details.style.display = value === 'yes' ? 'block' : 'none';
+            const prompt = document.getElementById('dlgMigrationPrompt');
+            if (prompt && value) prompt.classList.remove('invalid');
+            const err = document.getElementById('dlgMigrationChoiceError');
+            if (err && value) err.style.display = 'none';
+            if (value !== 'yes') {
                 document.getElementById('dlgIsDestructiveChangeChk').checked = false;
                 const lbl = document.getElementById('dlgMigrationLabelInput');
                 lbl.value = '';
@@ -1986,13 +2096,17 @@
         function promptMigrationParams(promptTitle) {
             const dlg = document.getElementById('migrationDialog');
             document.getElementById('migrationDialogTitle').textContent = promptTitle;
-            document.getElementById('dlgIsMigrationRequiredChk').checked = false;
+            document.querySelectorAll('input[name="dlgIsMigrationRequired"]').forEach(r => { r.checked = false; });
             document.getElementById('dlgIsDestructiveChangeChk').checked = false;
             const lbl = document.getElementById('dlgMigrationLabelInput');
             lbl.value = '';
             lbl.classList.remove('invalid');
             document.getElementById('dlgMigrationLabelError').style.display = 'none';
             document.getElementById('dlgMigrationDetails').style.display = 'none';
+            const prompt = document.getElementById('dlgMigrationPrompt');
+            if (prompt) prompt.classList.remove('invalid');
+            const err = document.getElementById('dlgMigrationChoiceError');
+            if (err) err.style.display = 'none';
             dlg.classList.add('show');
             return new Promise(resolve => { migrationDialogResolve = resolve; });
         }
@@ -2006,8 +2120,15 @@
                 r(null);
                 return;
             }
-            const migrate = document.getElementById('dlgIsMigrationRequiredChk').checked;
-            if (!migrate) {
+            const choice = getDlgMigrationChoice();
+            if (!choice) {
+                const prompt = document.getElementById('dlgMigrationPrompt');
+                if (prompt) prompt.classList.add('invalid');
+                const err = document.getElementById('dlgMigrationChoiceError');
+                if (err) err.style.display = 'block';
+                return;  // keep dialog open — force explicit choice
+            }
+            if (choice === 'no') {
                 dlg.classList.remove('show');
                 if (!migrationDialogResolve) return;
                 const r = migrationDialogResolve; migrationDialogResolve = null;
@@ -2034,7 +2155,7 @@
 
         async function startAutoBuildForPayout() {
 
-        const migrationQuery = await promptMigrationParams('Initiate Automatic Payout Build');
+        const migrationQuery = await promptMigrationParams('Initiate Payout Master Build');
         if (migrationQuery === null) return;
         unHideElement("loading");
 
@@ -2711,13 +2832,11 @@
 <!--            item.querySelector('.order-badge')?.remove();-->
         });
 <!--       updateSelectedProductsDisplay(); -->
-        const mChk = document.getElementById('isMigrationRequiredChk');
         const dChk = document.getElementById('isDestructiveChangeChk');
         const lInput = document.getElementById('migrationLabelInput');
-        if (mChk) mChk.checked = false;
         if (dChk) dChk.checked = false;
         if (lInput) lInput.value = '';
-        onMigrationToggled(false);
+        resetMigrationChoice();
         renderProductOptions();
         renderMigrationPanel();
     }

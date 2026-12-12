@@ -394,6 +394,20 @@ public class ZohoController
 		return null;
 	}
 
+	@GetMapping("/zoho/current-user")
+	public ResponseEntity<Map<String, Object>> getCurrentUser() throws Exception
+	{
+		String email = ZohoService.getCurrentUserEmail();
+		String zuid = ZohoService.getCurrentUserZuid();
+		Map<String, Object> body = new HashMap<>();
+		body.put("email", email);
+		body.put("zuid", zuid);
+		body.put("profileImageUrl", StringUtils.isNotEmpty(zuid)
+			? "https://contacts.zoho.in/file?t=user&ID=" + zuid + "&fs=thumb"
+			: null);
+		return ResponseEntity.ok(body);
+	}
+
 	@GetMapping("/zoho/auth")
 	public void authenticateZoho(@RequestParam(name = "code") String authCode, HttpServletResponse httpResponse) throws Exception
 	{

@@ -723,18 +723,36 @@ public class ZohoService
 
 	public static String getCurrentUserEmail() throws Exception
 	{
+		String[] info = getCurrentUserInfo();
+		return info == null ? null : info[0];
+	}
+
+	public static String getCurrentUserZuid() throws Exception
+	{
+		String[] info = getCurrentUserInfo();
+		return (info == null || info.length < 2) ? null : info[1];
+	}
+
+	/**
+	 * Returns [email, zuid] for the current user, or null if unauthenticated.
+	 * Cache value in configurationService is stored as "email|zuid"; legacy
+	 * entries that contain only an email (no pipe) still resolve — zuid will
+	 * be null in that case until the next uncached lookup.
+	 */
+	private static String[] getCurrentUserInfo() throws Exception
+	{
 		if(StringUtils.isNotEmpty(SecurityUtil.getZohoCurrentUser()))
 		{
-			return SecurityUtil.getZohoCurrentUser();
+			return new String[] { SecurityUtil.getZohoCurrentUser(), null };
 		}
 		if(Objects.isNull(SecurityUtil.getCurrentRequest()))
 		{
-			return "SCHEDULER";
+			return new String[] { "SCHEDULER", null };
 		}
 		String emailFromParam = SecurityUtil.getCurrentRequest().getParameter("user_email");
 		if(StringUtils.isNotEmpty(emailFromParam))
 		{
-			return emailFromParam;
+			return new String[] { emailFromParam, null };
 		}
 		String zohoToken = SecurityUtil.getCookieValue("zoho_authenticated_token");
 		if(StringUtils.isEmpty(zohoToken))
@@ -745,10 +763,11 @@ public class ZohoService
 		String zohoTokenDecrypted = CommonService.getAESDecryptedValue(zohoToken);
 		String tokenHash = DigestUtils.sha256Hex(zohoTokenDecrypted);
 		ConfigurationService configurationService = AppContextHolder.getBean(ConfigurationService.class);
-		String email = configurationService.getValue(tokenHash).orElse(null);
-		if(StringUtils.isNotEmpty(email))
+		String cached = configurationService.getValue(tokenHash).orElse(null);
+		if(StringUtils.isNotEmpty(cached))
 		{
-			return email;
+			String[] parts = cached.split("\\|", 2);
+			return new String[] { parts[0], parts.length > 1 ? parts[1] : null };
 		}
 
 		String url = ZohoService.getDomainUrl("accounts", "/oauth/user/info", "in");
@@ -759,9 +778,11 @@ public class ZohoService
 			{
 				return null;
 			}
-			email = response.getString("Email");
-			configurationService.setValue(tokenHash, email, DateUtil.getCurrentTimeInMillis() + (DateUtil.ONE_DAY_IN_MILLISECOND));
-			return email;
+			String email = response.getString("Email");
+			String zuid = response.has("ZUID") ? String.valueOf(response.get("ZUID")) : null;
+			String toCache = StringUtils.isNotEmpty(zuid) ? email + "|" + zuid : email;
+			configurationService.setValue(tokenHash, toCache, DateUtil.getCurrentTimeInMillis() + (DateUtil.ONE_DAY_IN_MILLISECOND));
+			return new String[] { email, zuid };
 		}
 		catch(IOException e)
 		{
