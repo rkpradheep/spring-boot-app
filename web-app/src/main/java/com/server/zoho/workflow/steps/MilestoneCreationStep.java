@@ -3,6 +3,7 @@ package com.server.zoho.workflow.steps;
 import com.server.framework.common.CommonService;
 import com.server.framework.workflow.definition.WorkflowStep;
 import com.server.zoho.BuildResponse;
+import com.server.zoho.DDDiffService;
 import com.server.zoho.IntegService;
 import com.server.zoho.ProductConfig;
 import com.server.zoho.ZohoService;
@@ -99,6 +100,7 @@ public class MilestoneCreationStep extends WorkflowStep
 					{
 						String buildURL = ZohoService.getBuildURLForMilestone(productConfig.getProductName(), releaseVersion);
 						integService.triggerHacksaw(buildURL);
+						DDDiffService.generateDDDiffForMilestoneAndPostToChat(productConfig.getProductName(), releaseVersion, context);
 					}
 				}
 				else

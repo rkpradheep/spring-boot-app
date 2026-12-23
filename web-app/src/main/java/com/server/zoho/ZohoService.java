@@ -1279,6 +1279,11 @@ public class ZohoService
 
 	public static String getSDINBuildURLFromSDAPI(String product, String stage) throws Exception
 	{
+		return getSDINBuildURLFromSDAPI(product, stage, false);
+	}
+
+	public static String getSDINBuildURLFromSDAPI(String product, String stage, boolean onlyLatest) throws Exception
+	{
 		try
 		{
 			ProductConfig productConfig = ProductRegistry.byRepoName(product);
@@ -1303,7 +1308,12 @@ public class ZohoService
 			JSONArray details = new JSONObject(httpResponse.getStringResponse()).getJSONArray("details");
 			JSONObject buildDetails = details.getJSONObject(0)
 				.getJSONObject("details").getJSONObject("build_details");
+
 			List<Integer> buildDetailsKeys = buildDetails.keySet().stream().map(Integer::parseInt).sorted(Comparator.comparingInt(i -> (int) i).reversed()).toList();
+			if(onlyLatest)
+			{
+				return buildDetails.getJSONObject(String.valueOf(buildDetailsKeys.get(0))).getString("url");
+			}
 
 			for(Integer buildDetailsKey : buildDetailsKeys)
 			{

@@ -6,6 +6,7 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Map;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.stream.Collectors;
@@ -105,30 +106,63 @@ public class DDDiffService
 		setValue(configurationEntity.getCKey(), "EXTRACTING_NEW_BUILD_ROOT_WAR");
 		CommonService.unzip(tempDir.resolve("new_build/AdventNet/Sas/tomcat/webapps/ROOT.war").toString(), tempDir.resolve("new_build/AdventNet/Sas/tomcat/webapps/ROOT").toString());
 
-
-		String content = Files.readString(tempDir.resolve("old_build/AdventNet/Sas/bin/sqlCreation.sh"), StandardCharsets.UTF_8);
+		String content = Files.readString(tempDir.resolve("new_build/AdventNet/Sas/bin/sqlCreation.sh"), StandardCharsets.UTF_8);
 		content = content.replace("generate.destructive.changes=false", "generate.destructive.changes=true");
 
-		Files.writeString(tempDir.resolve("old_build/AdventNet/Sas/bin/sqlCreation.sh"), content, StandardCharsets.UTF_8);
+		Files.writeString(tempDir.resolve("new_build/AdventNet/Sas/bin/sqlCreation.sh"), content, StandardCharsets.UTF_8);
 
 		setValue(configurationEntity.getCKey(), "CHANGING_SQLCREATION_FILE_PERMISSION");
 
-		ShellCommandExecutionController.execute(new String[]{"bash", "-c",
-			"chmod +x " + tempDir.resolve("old_build/AdventNet/Sas/bin/sqlCreation.sh")});
+		ShellCommandExecutionController.execute(new String[] {"bash", "-c",
+			"chmod +x " + tempDir.resolve("new_build/AdventNet/Sas/bin/sqlCreation.sh")});
 
 		setValue(configurationEntity.getCKey(), "GENERATING_DIFF_REPORT");
 
-		String response = ShellCommandExecutionController.execute(new String[]{"bash", "-c",
+		String response = ShellCommandExecutionController.execute(new String[] {"bash", "-c",
 			"sh sqlCreation.sh " + tempDir.resolve("old_build/AdventNet/Sas/tomcat/webapps/ROOT/WEB-INF") + "/" + " " + tempDir.resolve("new_build/AdventNet/Sas/tomcat/webapps/ROOT/WEB-INF") + "/" + " -Dgenerate.destructive.changes=true"
-		}, tempDir.resolve("old_build/AdventNet/Sas/bin").toString());
+		}, tempDir.resolve("new_build/AdventNet/Sas/bin").toString());
 
 		LOGGER.log(Level.INFO, "DD diff generation response : {0}", response);
 
 	}
-	
+
 	private static void setValue(String key, String value)
 	{
 		CONFIGURATION_SERVICE.setValue(key, new JSONObject().put("status", value).toString());
+	}
+
+	public static void generateDDDiffForMilestoneAndPostToChat(String serverProductName, String newMilestoneVersion, Map<String, Object> context)
+	{
+		try
+		{
+			String oldBuildZipUrl = ZohoService.getSDINBuildURLFromSDAPI(serverProductName, "production", true);
+			String newBuildZipUrl = ZohoService.getBuildURLForMilestone(serverProductName, newMilestoneVersion);
+
+			String message = "Generating DD diff between IDC build and Current build" + "\n\nIDC Build : " + oldBuildZipUrl + "\nCurrent Build: " + newBuildZipUrl;
+			ZohoService.createOrSendMessageToThread(CommonService.getDefaultChannelUrl(), context, "MASTER BUILD", message);
+
+			Path tempDir = Files.createTempDirectory("dd-diff-");
+			ConfigurationEntity configurationEntity = CONFIGURATION_SERVICE.setValue(tempDir.toString(), new JSONObject().put("status", "PENDING").toString());
+			String referenceID = configurationEntity.getId().toString();
+			try
+			{
+				downloadBuildsAndGenerateDiff(oldBuildZipUrl, newBuildZipUrl, tempDir, referenceID);
+				String diff = new JSONObject(CONFIGURATION_SERVICE.get(Long.parseLong(referenceID)).get().getCValue()).optString("diff");
+				ZohoService.createOrSendMessageToThread(CommonService.getDefaultChannelUrl(), context, "MASTER BUILD", diff);
+				ZohoService.createOrSendMessageToThread(CommonService.getDefaultChannelUrl(), context, "MASTER BUILD", "DD diff generated successfully. Please verify the diff and initiate migration for the respective DCs if required");
+			}
+			catch(Exception e)
+			{
+				LOGGER.log(Level.SEVERE, "Failed to generate DD diff for milestone " + newMilestoneVersion, e);
+				ZohoService.createOrSendMessageToThread(CommonService.getDefaultChannelUrl(), context, "MASTER BUILD", "DD Diff generation failed : " + e.getMessage());
+			}
+
+		}
+		catch(Exception e)
+		{
+			LOGGER.log(Level.SEVERE, "Failed to trigger DD diff for milestone " + newMilestoneVersion, e);
+			ZohoService.createOrSendMessageToThread(CommonService.getDefaultChannelUrl(), context, "MASTER BUILD", "DD Diff generation failed : " + e.getMessage());
+		}
 	}
 
 }
