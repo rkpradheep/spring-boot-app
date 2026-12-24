@@ -653,3 +653,393 @@ html[data-theme="dark"] .field-error,
 html[data-theme="dark"] .required-marker {
     color: #f87171 !important;
 }
+
+/* Static "Santa in sleigh" corner mascot with user's face overlaid on Santa's face */
+.zp-santa-corner {
+    position: fixed;
+    right: 20px;
+    bottom: 230px;
+    width: 220px;
+    z-index: 2147482650;
+    pointer-events: none;
+    user-select: none;
+    animation: zp-santa-corner-bob 3.2s ease-in-out infinite;
+    filter: drop-shadow(0 10px 18px rgba(0, 0, 0, 0.3));
+}
+.zp-santa-corner-img {
+    display: block;
+    width: 100%;
+    height: auto;
+}
+.zp-santa-corner-face {
+    position: absolute;
+    /* Overlay on Santa's face region of the illustration */
+    left: 55%;
+    top: 20%;
+    width: 44px;
+    height: 44px;
+    transform: translate(-50%, -50%);
+    border-radius: 50%;
+    overflow: hidden;
+    box-shadow:
+        0 0 0 3px #d8303a,
+        0 0 0 5px #ffffff,
+        0 4px 8px rgba(0, 0, 0, 0.3);
+    background: #efe0cc;
+}
+.zp-santa-corner-face img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+@keyframes zp-santa-corner-bob {
+    0%, 100% { transform: translateY(0)    rotate(-2deg); }
+    50%      { transform: translateY(-8px) rotate(2deg); }
+}
+
+/* ---------- Christmas decor: top lights garland + bottom scene ---------- */
+.zp-xmas-lights-strip {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 46px;
+    z-index: 2147482800;
+    pointer-events: none;
+    user-select: none;
+}
+.zp-xmas-lights {
+    display: block;
+    width: 100%;
+    height: 46px;
+}
+.zp-xmas-bulb {
+    animation: zp-bulb-blink 1.6s ease-in-out infinite;
+    transform-origin: center;
+    filter: drop-shadow(0 0 4px currentColor);
+}
+@keyframes zp-bulb-blink {
+    0%, 100% { opacity: 1; }
+    50%      { opacity: 0.45; }
+}
+
+.zp-xmas-bottom {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 220px;
+    z-index: 2147482700;
+    pointer-events: none;
+    user-select: none;
+    overflow: hidden;
+}
+.zp-xmas-trees {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    width: 100%;
+    height: 180px;
+    display: block;
+}
+
+/* Two sleighs swoop in from both sides, meet in the center, and burst */
+.zp-xmas-swoop {
+    position: fixed;
+    inset: 0;
+    z-index: 2147482750;
+    pointer-events: none;
+    overflow: hidden;
+}
+.zp-swoop-santa {
+    position: absolute;
+    left: 0;
+    top: 0;
+    filter:
+        drop-shadow(0 14px 26px rgba(0, 0, 0, 0.4))
+        drop-shadow(0 0 28px rgba(255, 210, 90, 0.6));
+    will-change: transform, opacity, filter;
+}
+.zp-swoop-inner {
+    display: block;
+    width: 500px;
+    max-width: 46vw;
+    height: auto;
+    /* Flip so Santa faces the direction of travel (image is natively reversed). */
+    transform: scaleX(-1);
+}
+
+/* Rider: user's profile held on Santa's fingertips (after scaleX flip) */
+.zp-swoop-rider {
+    position: absolute;
+    left: calc(30.7% - 18px);
+    right: auto;
+    top: calc(4.5% - 18px);
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    overflow: hidden;
+    background: #f3f4f6;
+    box-shadow:
+        0 0 0 2px rgba(255, 255, 255, 0.95),
+        0 4px 10px rgba(0, 0, 0, 0.4);
+    z-index: 2;
+    will-change: transform, opacity;
+}
+.zp-swoop-rider img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+/* Jerk disabled — Santa throws without shaking. */
+.zp-swoop-inner.zp-swoop-jerk {
+    animation: none;
+}
+@keyframes zp-swoop-jerk {
+    0%   { transform: scaleX(-1) translate(0, 0) rotate(0deg); }
+    25%  { transform: scaleX(-1) translate(-8px, -6px) rotate(-5deg); }
+    55%  { transform: scaleX(-1) translate(10px,  4px) rotate(6deg); }
+    80%  { transform: scaleX(-1) translate(-4px, -2px) rotate(-2deg); }
+    100% { transform: scaleX(-1) translate(0, 0) rotate(0deg); }
+}
+
+/* Soft fade-in for the top-right avatar once the thrown profile lands */
+.zp-profile-avatar.zp-profile-fade-in {
+    animation: zp-profile-fade-in 0.5s ease-out both;
+}
+@keyframes zp-profile-fade-in {
+    0%   { opacity: 0; transform: scale(0.6); }
+    100% { opacity: 1; transform: scale(1); }
+}
+
+/* Throw: avatar detaches mid-glide and arcs to the top-right corner */
+.zp-swoop-rider.zp-swoop-throw {
+    position: fixed;
+    margin: 0;
+    z-index: 2147482850;
+    animation: zp-swoop-throw 1.8s cubic-bezier(0.25, 0.45, 0.45, 1) forwards;
+}
+@keyframes zp-swoop-throw {
+    0%   { transform: translate(0, 0) rotate(0deg) scale(1); opacity: 1; }
+    40%  {
+        transform:
+            translate(calc(var(--zp-throw-x, 0px) * 0.5), calc(var(--zp-throw-y, 0px) * 0.35 - 80px))
+            rotate(260deg) scale(1.35);
+        opacity: 1;
+    }
+    85%  {
+        transform:
+            translate(var(--zp-throw-x, 0px), var(--zp-throw-y, 0px))
+            rotate(700deg) scale(1);
+        opacity: 1;
+    }
+    100% {
+        transform:
+            translate(var(--zp-throw-x, 0px), var(--zp-throw-y, 0px))
+            rotate(720deg) scale(1);
+        opacity: 0;
+    }
+}
+.zp-swoop-left { animation: zp-swoop-glide 7s linear forwards; }
+
+/* Faster flight and throw */
+.zp-swoop-left {
+    animation-duration: 5s !important;
+}
+.zp-swoop-rider.zp-swoop-throw {
+    animation-duration: 1.3s !important;
+}
+
+@keyframes zp-swoop-glide {
+    0%   { transform: translate(-60vw, 20vh); opacity: 0; }
+    8%   { opacity: 1; }
+    92%  { opacity: 1; }
+    100% { transform: translate(110vw, 20vh); opacity: 0; }
+}
+
+/* Burst particles (confetti + emoji) sprayed outward when Santa explodes */
+.zp-burst-particle {
+    position: fixed;
+    pointer-events: none;
+    user-select: none;
+    opacity: 0;
+    line-height: 1;
+    will-change: transform, opacity;
+    animation: zp-burst-fly 1.6s cubic-bezier(0.15, 0.7, 0.3, 1) forwards;
+}
+@keyframes zp-burst-fly {
+    0%   { opacity: 0; transform: translate(0, 0) rotate(0deg) scale(0.3); }
+    8%   { opacity: 1; transform: translate(0, 0) rotate(60deg) scale(1.1); }
+    100% {
+        opacity: 0;
+        transform:
+            translate(var(--zp-burst-x, 0px), var(--zp-burst-y, 0px))
+            rotate(var(--zp-burst-rot, 720deg))
+            scale(0.9);
+    }
+}
+.zp-burst-flash {
+    position: fixed;
+    pointer-events: none;
+    width: 240px;
+    height: 240px;
+    border-radius: 50%;
+    background: radial-gradient(circle,
+        rgba(255, 255, 255, 0.95) 0%,
+        rgba(255, 230, 130, 0.75) 25%,
+        rgba(255, 140, 60, 0.4) 55%,
+        transparent 80%);
+    mix-blend-mode: screen;
+    opacity: 0;
+    will-change: transform, opacity;
+    animation: zp-burst-flash 0.85s ease-out forwards;
+}
+@keyframes zp-burst-flash {
+    0%   { opacity: 0; transform: scale(0.2); }
+    18%  { opacity: 1; }
+    100% { opacity: 0; transform: scale(3.2); }
+}
+
+.zp-snowfield {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    overflow: hidden;
+    z-index: 2147482000;
+}
+.zp-snowflake {
+    position: absolute;
+    top: -40px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%,
+        #ffffff 0%,
+        #f4f9ff 55%,
+        rgba(220, 235, 255, 0.9) 100%);
+    box-shadow:
+        0 0 8px rgba(255, 255, 255, 0.95),
+        0 0 18px rgba(205, 225, 255, 0.55);
+    opacity: 0;
+    will-change: transform, opacity;
+    animation: zp-snowflake-fall linear forwards;
+    user-select: none;
+}
+html[data-theme="dark"] .zp-snowflake {
+    box-shadow:
+        0 0 10px rgba(255, 255, 255, 0.95),
+        0 0 22px rgba(170, 205, 255, 0.75);
+}
+@keyframes zp-snowflake-fall {
+    0%   { transform: translate(0, 0); opacity: 0; }
+    6%   { opacity: var(--zp-snow-opacity, 0.95); }
+    25%  { transform: translate(calc(var(--zp-drift, 0px) * 0.25),  25vh); }
+    50%  { transform: translate(calc(var(--zp-drift, 0px) * -0.15), 50vh); }
+    75%  { transform: translate(calc(var(--zp-drift, 0px) * 0.4),   75vh); }
+    94%  { opacity: var(--zp-snow-opacity, 0.9); }
+    100% { transform: translate(var(--zp-drift, 0px), 108vh); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .zp-snowfield,
+    .zp-xmas-swoop { display: none !important; }
+    .zp-xmas-bulb { animation: none !important; }
+}
+
+/* Smooth throw from Santa's hand to the profile picture */
+@keyframes zp-throw-smooth {
+    0% {
+        transform: translate(0, 0) scale(1);
+        opacity: 1;
+        animation-timing-function: cubic-bezier(0.3, 0.3, 0.3, 1);
+    }
+    85%, 100% {
+        transform: translate(calc(var(--zp-throw-x) - 2px), calc(var(--zp-throw-y) + 2px)) scale(1.28);
+        opacity: 1;
+    }
+}
+.zp-swoop-rider.zp-swoop-throw {
+    animation-name: zp-throw-smooth !important;
+}
+
+/* ---------- Santa cap on the top-right profile picture ---------- */
+.zp-profile-avatar {
+    overflow: visible !important;
+}
+.zp-profile-avatar img {
+    border-radius: 50%;
+}
+.zp-profile-avatar::after {
+    content: '';
+    position: absolute;
+    left: -7px;
+    top: -15px;
+    width: 34px;
+    height: 28px;
+    pointer-events: none;
+    transform: rotate(-25deg);
+    transform-origin: 55% 81%;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 52'%3E%3Cpath d='M54 38C50 16 34 4 20 8 10 11 6 22 7 32c5-8 11-10 15-8-4 6-6 10-7 14z' fill='%23dc2626'/%3E%3Crect x='9' y='36' width='50' height='12' rx='6' fill='%23fff'/%3E%3Ccircle cx='7' cy='32' r='6' fill='%23fff'/%3E%3C/svg%3E") center/contain no-repeat;
+    filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.45));
+    animation: zp-cap-drop 0.45s cubic-bezier(0.3, 1.3, 0.6, 1) 1.5s both;
+}
+@keyframes zp-cap-drop {
+    from { opacity: 0; transform: translateY(-16px) rotate(-25deg); }
+    to   { opacity: 1; transform: translateY(0)    rotate(-25deg); }
+}
+
+/* Cap flies up from the Christmas tree, swinging as it rises */
+.zp-profile-avatar::after {
+    animation:
+        zp-cap-rise  1.6s cubic-bezier(0.4, 0, 0.2, 1) 1.5s both,
+        zp-cap-swing 1.6s                              1.5s both !important;
+}
+@keyframes zp-cap-rise {
+    0%   { opacity: 0; transform: translateY(calc(100vh - 110px)) rotate(20deg) scale(1.7); }
+    12%  { opacity: 1; }
+    100% { opacity: 1; transform: translateY(0) rotate(-25deg) scale(1); }
+}
+@keyframes zp-cap-swing {
+    0%, 100% { translate: 0 0;      animation-timing-function: ease-in-out; }
+    45%      { translate: -130px 0; animation-timing-function: ease-in-out; }
+}
+
+/* ---------- Keep Santa and the photo in front of page chrome (theme toggle etc.) ---------- */
+.zp-swoop-santa,
+.zp-swoop-rider {
+    z-index: 2147483100 !important;
+}
+
+/* ---------- Tool-card layout for the zoho.html landing page ---------- */
+body.zp-xmas-home {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    align-content: start;
+    gap: 18px;
+    padding: 100px max(16px, calc(50% - 300px)) 0;
+}
+body.zp-xmas-home > br { display: none; }
+body.zp-xmas-home > a {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 20px 22px;
+    border-radius: 16px;
+    font: 600 17px/1.3 system-ui, sans-serif;
+    text-decoration: none;
+    background: rgba(148, 163, 184, 0.14);
+    border: 1px solid rgba(148, 163, 184, 0.35);
+    backdrop-filter: blur(8px);
+    transition: transform 0.2s, border-color 0.2s;
+}
+body.zp-xmas-home > a:hover,
+body.zp-xmas-home > a:focus-visible {
+    transform: translateY(-3px);
+    border-color: #fbbf24;
+}
+body.zp-xmas-home > a::before { font-size: 24px; }
+body.zp-xmas-home > a:nth-of-type(1)::before { content: '🔑'; }
+body.zp-xmas-home > a:nth-of-type(2)::before { content: '🗄️'; }
+body.zp-xmas-home > a:nth-of-type(3)::before { content: '🔨'; }
+body.zp-xmas-home > a:nth-of-type(4)::before { content: '🔍'; }
