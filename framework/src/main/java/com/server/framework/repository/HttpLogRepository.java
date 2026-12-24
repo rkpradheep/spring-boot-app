@@ -6,6 +6,8 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 
@@ -41,6 +43,7 @@ public interface HttpLogRepository extends JpaRepository<HttpLogEntity, Long> {
     Long countByIsOutgoing(@Param("isOutgoing") Boolean isOutgoing);
     
     @Modifying
-    @Query(value = "DELETE FROM HttpLog h WHERE h.createdTime < ?1", nativeQuery = true)
-    int deleteOldLogs(Long timestamp);
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    @Query(value = "DELETE FROM HttpLog WHERE CreatedTime < ?1 LIMIT ?2", nativeQuery = true)
+    int deleteOldLogs(Long timestamp, int batchSize);
 }

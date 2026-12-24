@@ -303,7 +303,7 @@ public class SecurityUtil
 
 	public static boolean isResourceFetchRequest(HttpServletRequest request)
 	{
-		return request.getRequestURI().matches("(/(((resources|css|js|uploads)/.*)|favicon.ico))|(.*\\.(html|css|js|png|jpeg|avif|mp3|mp4)$)");
+		return request.getRequestURI().matches("(/(((resources|css|js|uploads)/.*)|favicon.ico))|(.*\\.(html|css|js|png|jpeg|avif|webp|mp3|mp4)$)");
 	}
 
 	public static boolean isLoginRequest()

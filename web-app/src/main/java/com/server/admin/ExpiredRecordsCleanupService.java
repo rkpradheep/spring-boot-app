@@ -27,6 +27,8 @@ public class ExpiredRecordsCleanupService
 
 	private static final long CREATED_TIME_RETENTION_MILLIS = 15 * DateUtil.ONE_DAY_IN_MILLISECOND;
 
+	private static final int HTTP_LOG_DELETE_BATCH_SIZE = 20;
+
 	@Autowired private ConfigurationRepository configurationRepository;
 	@Autowired private SessionManagementRepository sessionManagementRepository;
 	@Autowired private HttpLogRepository httpLogRepository;
@@ -48,7 +50,7 @@ public class ExpiredRecordsCleanupService
 		deleted.put("WorkflowInstance", workflowInstanceRepository.deleteOlderThan(createdTimeCutoff));
 		deleted.put("Job", jobRepository.deleteOlderThan(createdTimeCutoff));
 		deleted.put("BuildMonitor", buildMonitorRepository.deleteOlderThan(createdTimeCutoff));
-		deleted.put("HttpLog", httpLogRepository.deleteOldLogs(createdTimeCutoff));
+		deleted.put("HttpLog", deleteHttpLogsInBatches(createdTimeCutoff));
 
 		logger.info("Expired records cleanup completed :: {}", deleted);
 		return deleted;
@@ -66,5 +68,18 @@ public class ExpiredRecordsCleanupService
 		{
 			logger.error("Expired records cleanup on startup failed", e);
 		}
+	}
+
+	private int deleteHttpLogsInBatches(long createdTimeCutoff)
+	{
+		int total = 0;
+		int batch;
+		do
+		{
+			batch = httpLogRepository.deleteOldLogs(createdTimeCutoff, HTTP_LOG_DELETE_BATCH_SIZE);
+			total += batch;
+		}
+		while(batch == HTTP_LOG_DELETE_BATCH_SIZE);
+		return total;
 	}
 }
