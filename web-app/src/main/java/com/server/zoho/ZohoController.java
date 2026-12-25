@@ -650,6 +650,41 @@ public class ZohoController
 		}
 	}
 
+	@GetMapping("/zoho/sd/kill-build")
+	public ResponseEntity<Map<String, Object>> sdKillBuild(@RequestParam("build_id") long buildId)
+	{
+		try
+		{
+			String killBuildApiUrl = AppProperties.getProperty("zoho.sd.kill.build.api.url");
+			String fullUrl = killBuildApiUrl + "?build_id=" + buildId + ",0&status=killed";
+
+			HttpContext httpContext = new HttpContext(fullUrl, "GET");
+			httpContext.setHeader("Authorization", ZohoService.getSDAccessToken());
+
+			HttpResponse httpResponse = AppContextHolder.getBean(HttpService.class).makeNetworkCall(httpContext);
+			String responseBody = httpResponse.getStringResponse();
+
+			Object data;
+			try
+			{
+				data = new JSONObject(responseBody).toMap();
+			}
+			catch(Exception ex)
+			{
+				data = responseBody;
+			}
+
+			Map<String, Object> response = ApiResponseBuilder.success("SD kill build response", data);
+			return ResponseEntity.ok(response);
+		}
+		catch(Exception e)
+		{
+			LOGGER.log(Level.SEVERE, "Failed to kill SD build", e);
+			Map<String, Object> response = ApiResponseBuilder.error("Failed to kill SD build: " + e.getMessage(), 400);
+			return ResponseEntity.badRequest().body(response);
+		}
+	}
+
 	@PostMapping("/zoho/setup-sbi")
 	public ResponseEntity<Map<String, Object>> setUpSBIIntegration(@RequestParam("erp_unique_id") String erpUniqueId, @RequestParam("is_csez") boolean isCSEZ) throws Exception
 	{

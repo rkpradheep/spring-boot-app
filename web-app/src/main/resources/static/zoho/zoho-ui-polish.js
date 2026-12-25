@@ -360,14 +360,21 @@
         setInterval(spawn, 180);
     }
 
+    function isLoginPage() {
+        const p = (window.location.pathname || '').toLowerCase();
+        return p.endsWith('/zoho/login') || p.endsWith('/zohologin.html');
+    }
+
     // ---------- Boot ----------
     function boot() {
         ensureLoaderInserted();
         ensureToggleInserted();
         // Top-right avatar is intentionally NOT inserted here.
         // It appears only after Santa throws it onto the page (see ensureXmasDecor).
-        ensureXmasDecor();
-        ensureSnowfall();
+        if (!isLoginPage()) {
+            ensureXmasDecor();
+            ensureSnowfall();
+        }
         // Give the browser a tick to paint the fresh page, then dismiss.
         setTimeout(hideLoader, 320);
     }

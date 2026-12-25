@@ -1463,6 +1463,57 @@
         .wf-row:hover td { background: #152140; }
         .wf-table .mono { font-family: ui-monospace, 'SF Mono', Menlo, monospace; color: var(--text-muted); font-size: 0.9em; }
         .wf-table .err-cell { max-width: 320px; color: #fca5a5; }
+
+        /* Hide spinner arrows on number inputs (safety for any type=number) */
+        input[type="number"]::-webkit-outer-spin-button,
+        input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+        input[type="number"] { -moz-appearance: textfield; }
+
+        /* Custom tooltip used in SD Kill Build dialog */
+        .sd-kill-tip {
+            position: relative;
+            display: inline-block;
+            margin-left: 6px;
+            cursor: help;
+            color: #3498db;
+            font-weight: bold;
+            outline: none;
+        }
+        .sd-kill-tip .sd-kill-tip-text {
+            visibility: hidden;
+            opacity: 0;
+            transition: opacity 0.15s ease-in;
+            position: absolute;
+            left: 0;
+            top: calc(100% + 8px);
+            width: 280px;
+            background: #2c3e50;
+            color: #fff;
+            text-align: left;
+            padding: 8px 10px;
+            border-radius: 6px;
+            font-size: 12px;
+            font-weight: normal;
+            line-height: 1.4;
+            z-index: 2000;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+            pointer-events: none;
+            white-space: normal;
+        }
+        .sd-kill-tip .sd-kill-tip-text::after {
+            content: "";
+            position: absolute;
+            bottom: 100%;
+            left: 10px;
+            border-width: 6px;
+            border-style: solid;
+            border-color: transparent transparent #2c3e50 transparent;
+        }
+        .sd-kill-tip:hover .sd-kill-tip-text,
+        .sd-kill-tip:focus .sd-kill-tip-text {
+            visibility: visible;
+            opacity: 1;
+        }
     </style>
     <link rel="stylesheet" href="/zoho/zoho-ui-polish.css" />
     <script src="/zoho/zoho-ui-polish.js" defer></script>
@@ -1486,6 +1537,10 @@
 
         <button class="btn" id="initiatePayoutPatchBuild" onclick="initiatePayoutPatchBuild()">
             Initiate Payout Patch Build
+        </button>
+
+        <button class="btn" id="sdKillBuildBtn" onclick="openSDKillBuildDialog()" style="background:#c0392b;">
+            SD Kill Build
         </button>
 
 
@@ -1644,6 +1699,40 @@
             <div style="display:flex; justify-content:flex-end; gap:10px; margin-top:20px;">
                 <button class="btn" style="background:#6c757d;" onclick="closeMigrationDialog(null)">Cancel</button>
                 <button class="btn" onclick="closeMigrationDialog('confirm')">Start Build</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- SD Kill Build dialog -->
+<div id="sdKillBuildDialog" class="modal">
+    <div class="modal-content" style="max-width:480px;">
+        <div class="modal-header">
+            <h2>SD Kill Build</h2>
+            <span class="close" onclick="closeSDKillBuildDialog()">&times;</span>
+        </div>
+        <div class="modal-body" style="padding:20px 30px;">
+            <label for="sdKillOldBuildIdInput" style="display:block; font-size:13px; color:var(--text-muted, #495057); margin-bottom:6px;">
+                SD Old Build ID<span class="required-marker" style="color:#e74c3c;">*</span>
+                <span class="sd-kill-tip" tabindex="0" aria-label="Help">
+                    &#9432;
+                    <span class="sd-kill-tip-text">Go to SD's Build Status tab and select the build you want to kill and copy the field 'Old Build ID' and paste it here.</span>
+                </span>
+            </label>
+            <input type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" id="sdKillOldBuildIdInput" placeholder="e.g. 19894943"
+                   oninput="this.value=this.value.replace(/[^0-9]/g,''); this.classList.remove('invalid'); document.getElementById('sdKillBuildError').style.display='none';"
+                   style="width:100%; padding:8px; box-sizing:border-box;" />
+            <div id="sdKillBuildError" class="field-error" style="display:none; color:#e74c3c; font-size:12px; margin-top:4px;">
+                Please enter a valid numeric SD Old Build ID.
+            </div>
+            <div id="sdKillBuildResult" style="margin-top:14px; display:none; max-height:260px; overflow:auto; background:#0f172a; color:#e2e8f0; padding:10px; border-radius:6px; font-family:ui-monospace, 'SF Mono', Menlo, monospace; font-size:12px; white-space:pre-wrap; word-break:break-all;"></div>
+            <div id="sdKillBuildNotice" style="margin-top:10px; display:none; padding:10px 12px; border-radius:6px; background:#fff3cd; color:#664d03; border:1px solid #ffecb5; font-size:12px; line-height:1.5;"></div>
+            <div id="sdKillBuildInitialActions" style="display:flex; justify-content:flex-end; gap:10px; margin-top:20px;">
+                <button class="btn" style="background:#6c757d;" onclick="closeSDKillBuildDialog()">Cancel</button>
+                <button class="btn" id="sdKillBuildSubmitBtn" style="background:#c0392b;" onclick="submitSDKillBuild()">Kill</button>
+            </div>
+            <div id="sdKillBuildDoneActions" style="display:none; justify-content:flex-end; gap:10px; margin-top:20px;">
+                <button class="btn" style="background:#6c757d;" onclick="closeSDKillBuildDialog()">Close</button>
             </div>
         </div>
     </div>
@@ -2151,6 +2240,88 @@
             q.set('is_destructive_change', destructive ? 'true' : 'false');
             q.set('migration_label', label);
             r('?' + q.toString());
+        }
+
+        function openSDKillBuildDialog() {
+            const dlg = document.getElementById('sdKillBuildDialog');
+            const input = document.getElementById('sdKillOldBuildIdInput');
+            input.value = '';
+            input.classList.remove('invalid');
+            input.disabled = false;
+            document.getElementById('sdKillBuildError').style.display = 'none';
+            const result = document.getElementById('sdKillBuildResult');
+            result.style.display = 'none';
+            result.textContent = '';
+            const notice = document.getElementById('sdKillBuildNotice');
+            notice.style.display = 'none';
+            notice.textContent = '';
+            document.getElementById('sdKillBuildInitialActions').style.display = 'flex';
+            document.getElementById('sdKillBuildDoneActions').style.display = 'none';
+            dlg.classList.add('show');
+            setTimeout(() => input.focus(), 50);
+        }
+
+        function closeSDKillBuildDialog() {
+            document.getElementById('sdKillBuildDialog').classList.remove('show');
+        }
+
+        async function submitSDKillBuild() {
+            const input = document.getElementById('sdKillOldBuildIdInput');
+            const errEl = document.getElementById('sdKillBuildError');
+            const resultEl = document.getElementById('sdKillBuildResult');
+            const noticeEl = document.getElementById('sdKillBuildNotice');
+            const submitBtn = document.getElementById('sdKillBuildSubmitBtn');
+            const initialActions = document.getElementById('sdKillBuildInitialActions');
+            const doneActions = document.getElementById('sdKillBuildDoneActions');
+            const raw = (input.value || '').trim();
+            if (!raw || !/^\d+$/.test(raw) || parseInt(raw, 10) <= 0) {
+                input.classList.add('invalid');
+                errEl.style.display = 'block';
+                return;
+            }
+            submitBtn.disabled = true;
+            submitBtn.textContent = 'Killing...';
+            unHideElement('loading');
+            let showedResult = false;
+            try {
+                const response = await fetch('/api/v1/zoho/sd/kill-build?build_id=' + encodeURIComponent(raw), {
+                    method: 'GET',
+                });
+                const responseJSON = await response.json();
+                hideElement('loading');
+                if (responseJSON.success) {
+                    resultEl.textContent = JSON.stringify(responseJSON.data, null, 2);
+                    resultEl.style.display = 'block';
+                    showedResult = true;
+                    const sdResponse = (responseJSON.data && responseJSON.data.meta && responseJSON.data.meta.response) || '';
+                    if (/^suc?cess$/i.test(String(sdResponse).trim())) {
+                        noticeEl.textContent = 'Please verify the status once in SD. SD returns success even when the build could not actually be killed (for example, when the build status is already Completed).';
+                        noticeEl.style.display = 'block';
+                    }
+                    showAlert('SD kill build request completed', 'success');
+                } else {
+                    if (responseJSON.error_code == 'reauth_required') {
+                        handleZohoAuth(responseJSON.data.auth_uri);
+                        return;
+                    }
+                    resultEl.textContent = responseJSON.message || 'Failed';
+                    resultEl.style.display = 'block';
+                    showedResult = true;
+                    showAlert('Failed : ' + responseJSON.message, 'error');
+                }
+            } catch (error) {
+                hideElement('loading');
+                console.error('Error killing SD build:', error);
+                showAlert('Error killing SD build. Please try again.', 'error');
+            } finally {
+                submitBtn.disabled = false;
+                submitBtn.textContent = 'Kill';
+                if (showedResult) {
+                    input.disabled = true;
+                    initialActions.style.display = 'none';
+                    doneActions.style.display = 'flex';
+                }
+            }
         }
 
         async function startAutoBuildForPayout() {
