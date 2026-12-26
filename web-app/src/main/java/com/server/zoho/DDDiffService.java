@@ -131,12 +131,11 @@ public class DDDiffService
 		CONFIGURATION_SERVICE.setValue(key, new JSONObject().put("status", value).toString());
 	}
 
-	public static void generateDDDiffForMilestoneAndPostToChat(String serverProductName, String newMilestoneVersion, Map<String, Object> context)
+	public static void generateDDDiffForMilestoneAndPostToChat(String serverProductName, String newMilestoneVersion, Map<String, Object> context, String newBuildZipUrl)
 	{
 		try
 		{
 			String oldBuildZipUrl = ZohoService.getSDINBuildURLFromSDAPI(serverProductName, "production", true);
-			String newBuildZipUrl = ZohoService.getBuildURLForMilestone(serverProductName, newMilestoneVersion);
 
 			String message = "Generating DD diff between IDC build and Current build" + "\n\nIDC Build : " + oldBuildZipUrl + "\nCurrent Build: " + newBuildZipUrl;
 			ZohoService.createOrSendMessageToThread(CommonService.getDefaultChannelUrl(), context, "MASTER BUILD", message);

@@ -98,9 +98,9 @@ public class MilestoneCreationStep extends WorkflowStep
 					releaseVersion = result.getMilestoneVersion();
 					if(productConfig.isServerRepo())
 					{
-						String buildURL = ZohoService.getBuildURLForMilestone(productConfig.getProductName(), releaseVersion);
+						String buildURL = ZohoService.getBuildURLForMilestone(productConfig.getProductName(), releaseVersion, branchForMilestone);
 						integService.triggerHacksaw(buildURL);
-						DDDiffService.generateDDDiffForMilestoneAndPostToChat(productConfig.getProductName(), releaseVersion, context);
+						DDDiffService.generateDDDiffForMilestoneAndPostToChat(productConfig.getProductName(), releaseVersion, context, buildURL);
 					}
 				}
 				else
