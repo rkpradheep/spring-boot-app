@@ -38,8 +38,25 @@ public class HttpLogService
 		log.setMethod(request.getMethod());
 		log.setIp(request.getRemoteAddr());
 		log.setParameters(getMasked(buildQueryJson(request.getQueryString())));
-		log.setRequestHeaders(getMasked(buildHeadersJson(request)));
-		log.setRequestData(getMasked(SecurityUtil.getCurrentRequestJSONObject()));
+		//log.setRequestHeaders(getMasked(buildHeadersJson(request)));
+
+		String requestData = getMasked(SecurityUtil.getCurrentRequestJSONObject());
+
+		if(StringUtils.endsWith(request.getRequestURL(), "/sas/execute"))
+		{
+			try
+			{
+				requestData = new JSONObject(requestData).optString("query");
+			}
+			catch(Exception ex)
+			{
+
+			}
+		}
+
+		requestData = StringUtils.substring(requestData, 0, 1000);
+
+		log.setRequestData(requestData);
 		log.setThreadName(Thread.currentThread().getName());
 		log.setCreatedTime(System.currentTimeMillis());
 		log.setEntityType(0);
